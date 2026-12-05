@@ -15,7 +15,7 @@ version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 authors = ["Mindoms contributors"]
-repository = "https://github.com/mindoms-desktop/mindoms"
+repository = "https://github.com/Beicxxxx/mindoms-desktop"
 publish = false
 
 [workspace.dependencies]

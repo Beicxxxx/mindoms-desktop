@@ -1,0 +1,22 @@
+# Build output
+/target/
+
+# Editors and IDEs
+/.vs/
+/.vscode/
+/.idea/
+*.swp
+*~
+
+# OS files
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Logs and local settings
+*.log
+*.local.toml
+
+# Windows debug symbols and dumps
+*.pdb
+*.dmp

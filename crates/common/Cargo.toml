@@ -1,0 +1,16 @@
+[package]
+name = "mindoms-common"
+description = "Shared settings, IPC and logging for Mindoms processes."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

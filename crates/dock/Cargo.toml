@@ -1,0 +1,20 @@
+[package]
+name = "mindoms-dock"
+description = "Mindoms Dock process."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mindoms-dock"
+path = "src/main.rs"
+
+[dependencies]
+mindoms-common.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

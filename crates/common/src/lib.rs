@@ -10,6 +10,7 @@ pub mod crash;
 pub mod heartbeat;
 pub mod ipc;
 pub mod logging;
+pub mod msgloop;
 pub mod paths;
 pub mod protect;
 pub mod rename;

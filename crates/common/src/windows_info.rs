@@ -255,3 +255,18 @@ pub fn app_id_of(h: HWND) -> Option<AppId> {
         exe_path: exe.as_deref(),
     })
 }
+
+/// Whether `pid` runs a Mindoms executable (its file name starts with `mindoms-`). Used to tell
+/// the Mindoms tray host, which must use Explorer's taskbar class (TRY-01), from the real
+/// Windows taskbar (TBW-01).
+pub fn is_mindoms_process(pid: u32) -> bool {
+    if pid == std::process::id() {
+        return true;
+    }
+    process_image_path(pid)
+        .and_then(|p| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        })
+        .is_some_and(|n| n.starts_with("mindoms-"))
+}

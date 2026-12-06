@@ -253,8 +253,8 @@ dependencies = [
 name = "mindoms-shell"
 version = "0.1.0"
 dependencies = [
- "fluent-bundle",
  "mindoms-common",
+ "mindoms-core",
  "mindoms-i18n",
  "tracing",
  "windows",

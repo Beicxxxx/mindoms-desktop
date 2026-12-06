@@ -74,6 +74,10 @@ pub struct RecoveryState {
     /// Set while Mindoms runs; still set at next start means the last run did not exit cleanly.
     #[serde(default)]
     pub running: bool,
+    /// Set by the watchdog when it gave up restarting a component (SUP-23); the next start
+    /// points the user at the log, then clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_failure: Option<String>,
 }
 
 impl RecoveryState {
@@ -141,6 +145,7 @@ mod tests {
             mm_taskbar: Some(Original::Value(1)),
             primary_work_area: Some(Rect::new(0, 0, 1920, 1032)),
             running: true,
+            last_failure: Some("dock".into()),
         };
         s.save(&p).unwrap();
         assert_eq!(RecoveryState::load(&p), s);

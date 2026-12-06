@@ -39,6 +39,9 @@ pub enum Message {
     FullScreen { monitor: String, on: bool },
     /// Either direction: begin a normal exit (SUP-31).
     Quit,
+    /// Supervisor → components: exit because the shell is restarting (SUP-30): do not hand
+    /// tray icons back to Explorer (TRY-21).
+    QuitForRestart,
     /// Component → supervisor: restart the whole shell (SUP-30).
     RestartShell,
 }
@@ -120,6 +123,7 @@ impl Message {
                 format!("FULLSCREEN {} {}", enc(monitor), u8::from(*on))
             }
             Message::Quit => "QUIT".into(),
+            Message::QuitForRestart => "QUIT-RESTART".into(),
             Message::RestartShell => "RESTART-SHELL".into(),
         }
     }
@@ -153,6 +157,7 @@ impl Message {
                 on: arg()? == "1",
             },
             "QUIT" => Message::Quit,
+            "QUIT-RESTART" => Message::QuitForRestart,
             "RESTART-SHELL" => Message::RestartShell,
             _ => return None,
         };
@@ -194,6 +199,7 @@ mod tests {
                 on: true,
             },
             Message::Quit,
+            Message::QuitForRestart,
             Message::RestartShell,
         ];
         for m in msgs {

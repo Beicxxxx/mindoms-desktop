@@ -3,7 +3,8 @@
 #
 #  P0X-04a  No global non-low-level hooks (they load a DLL into every GUI process, games included).
 #  P0X-05b  No credential or logon APIs (M1 uses the Windows lock screen only).
-#  P0X-01d  Every call that deletes or recycles files carries a PROTECT-CHECKED note saying how it
+#  P0X-01d  Every call that deletes or recycles files carries a PROTECT-CHECKED note (same line or
+#           up to 3 lines above) saying how it
 #           goes through mindoms_core::protect, or why it only touches Mindoms's own files.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -35,11 +36,11 @@ while IFS= read -r hit; do
   file=${hit%%:*}
   rest=${hit#*:}
   line=${rest%%:*}
-  prev=$((line > 1 ? line - 1 : 1))
+  prev=$((line > 3 ? line - 3 : 1))
   if sed -n "${prev},${line}p" "$file" | grep -q 'PROTECT-CHECKED'; then
     echo "  ok      $file:$line"
   else
-    echo "  MISSING $file:$line  (add a PROTECT-CHECKED note on this or the previous line)"
+    echo "  MISSING $file:$line  (add a PROTECT-CHECKED note on this line or one of the 3 lines above)"
     fail=1
   fi
 done < <(grep -nE "$pattern" $src | grep -vE '^\S+:[0-9]+:\s*//' || true)

@@ -135,3 +135,148 @@ pub fn mono_bitmap(
         )
     }
 }
+
+/// Premultiplied BGRA pixels, top row first.
+#[derive(Debug, Clone)]
+pub struct Pixels {
+    pub width: u32,
+    pub height: u32,
+    pub data: Vec<u8>,
+}
+
+/// Make straight-alpha pixels premultiplied, unless they already are. Shell images are
+/// documented as 32-bit with alpha but not as premultiplied or not; a colour channel above its
+/// alpha can only happen in straight alpha, so that decides it.
+pub fn ensure_premultiplied(data: &mut [u8]) {
+    let (px, _) = data.as_chunks_mut::<4>();
+    let straight = px.iter().any(|p| p[0] > p[3] || p[1] > p[3] || p[2] > p[3]);
+    if !straight {
+        return;
+    }
+    for p in px {
+        let a = p[3] as u32;
+        for c in &mut p[..3] {
+            *c = ((*c as u32 * a + 127) / 255) as u8;
+        }
+    }
+}
+
+/// The shell's image for `parsing_name` (a path, `shell:` name or `shell:AppsFolder\<AUMID>`),
+/// icon only, at about `size` pixels. The calling thread must have COM initialized. This can
+/// take a while for slow drives, so callers run it off the UI thread.
+pub fn shell_image(parsing_name: &str, size: i32) -> Option<Pixels> {
+    use windows::Win32::Foundation::SIZE;
+    use windows::Win32::Graphics::Gdi::{
+        DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO,
+        BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HGDIOBJ,
+    };
+    use windows::Win32::UI::Shell::{
+        IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
+    };
+    let name = windows::core::HSTRING::from(parsing_name);
+    // SAFETY: plain shell and GDI calls; the bitmap is deleted below.
+    unsafe {
+        let f: IShellItemImageFactory = SHCreateItemFromParsingName(&name, None).ok()?;
+        let hbm = f
+            .GetImage(
+                SIZE { cx: size, cy: size },
+                SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK,
+            )
+            .ok()?;
+        let mut bm = BITMAP::default();
+        GetObjectW(
+            HGDIOBJ(hbm.0),
+            std::mem::size_of::<BITMAP>() as i32,
+            Some(&mut bm as *mut _ as *mut _),
+        );
+        let (w, h) = (bm.bmWidth, bm.bmHeight.abs());
+        let mut out = None;
+        if w > 0 && h > 0 {
+            let mut info = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: w,
+                    biHeight: -h,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut data = vec![0u8; (w * h * 4) as usize];
+            let dc = GetDC(None);
+            let lines = GetDIBits(
+                dc,
+                hbm,
+                0,
+                h as u32,
+                Some(data.as_mut_ptr().cast()),
+                &mut info,
+                DIB_RGB_COLORS,
+            );
+            ReleaseDC(None, dc);
+            if lines == h {
+                ensure_premultiplied(&mut data);
+                out = Some(Pixels {
+                    width: w as u32,
+                    height: h as u32,
+                    data,
+                });
+            }
+        }
+        let _ = DeleteObject(HGDIOBJ(hbm.0));
+        out
+    }
+}
+
+/// Upload pixels as a Direct2D bitmap.
+pub fn bitmap_from_pixels(ctx: &ID2D1DeviceContext, p: &Pixels) -> Result<ID2D1Bitmap1> {
+    use windows::Win32::Graphics::Direct2D::Common::{
+        D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT, D2D_SIZE_U,
+    };
+    use windows::Win32::Graphics::Direct2D::{D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_PROPERTIES1};
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+    let props = D2D1_BITMAP_PROPERTIES1 {
+        pixelFormat: D2D1_PIXEL_FORMAT {
+            format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+        },
+        dpiX: 96.0,
+        dpiY: 96.0,
+        bitmapOptions: D2D1_BITMAP_OPTIONS_NONE,
+        colorContext: std::mem::ManuallyDrop::new(None),
+    };
+    // SAFETY: `p.data` holds width × height premultiplied BGRA pixels.
+    unsafe {
+        ctx.CreateBitmap(
+            D2D_SIZE_U {
+                width: p.width,
+                height: p.height,
+            },
+            Some(p.data.as_ptr().cast()),
+            p.width * 4,
+            &props,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn premultiplies_straight_alpha() {
+        let mut d = vec![255, 255, 255, 128, 0, 0, 0, 0];
+        ensure_premultiplied(&mut d);
+        assert_eq!(&d[..4], &[128, 128, 128, 128]);
+    }
+
+    #[test]
+    fn keeps_premultiplied() {
+        let mut d = vec![100, 50, 20, 128, 10, 10, 10, 255];
+        let before = d.clone();
+        ensure_premultiplied(&mut d);
+        assert_eq!(d, before);
+    }
+}

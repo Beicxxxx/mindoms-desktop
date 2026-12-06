@@ -112,6 +112,24 @@ impl Layer {
         Ok(())
     }
 
+    /// Change only the corner radius of the clip (pixels), keeping the glass brush.
+    pub fn set_corner_radius(&self, g: &Graphics, radius_px: f32) -> Result<()> {
+        if radius_px <= 0.0 {
+            return self.root.SetClip(None);
+        }
+        let geo = g.compositor.CreateRoundedRectangleGeometry()?;
+        geo.SetCornerRadius(Vector2 {
+            x: radius_px,
+            y: radius_px,
+        })?;
+        geo.SetSize(Vector2 {
+            x: self.size.0 as f32,
+            y: self.size.1 as f32,
+        })?;
+        self.root
+            .SetClip(&g.compositor.CreateGeometricClipWithGeometry(&geo)?)
+    }
+
     /// Place the glass inside the window (for windows larger than their glass, e.g. the Dock
     /// window that also holds magnified icons).
     pub fn set_glass_rect(&self, x: f32, y: f32, w: f32, h: f32) -> Result<()> {

@@ -228,8 +228,14 @@ dependencies = [
 name = "mindoms-dock"
 version = "0.1.0"
 dependencies = [
+ "fluent-bundle",
  "mindoms-common",
+ "mindoms-core",
+ "mindoms-i18n",
+ "mindoms-ui",
  "tracing",
+ "windows",
+ "windows-core",
 ]
 
 [[package]]

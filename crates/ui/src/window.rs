@@ -71,3 +71,24 @@ pub fn dpi_of(h: HWND) -> u32 {
         d
     }
 }
+
+/// Let mouse input pass through the whole window to whatever is below (layered + transparent).
+/// Used for the Dock's icon layer, which draws over a larger area than it takes input on
+/// (DK-02): the background window below takes the input.
+pub fn make_click_through(h: HWND) {
+    use windows::Win32::Foundation::COLORREF;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowLongPtrW, GWL_EXSTYLE, LWA_ALPHA,
+        WS_EX_LAYERED, WS_EX_TRANSPARENT,
+    };
+    // SAFETY: style bits on our own window.
+    unsafe {
+        let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        SetWindowLongPtrW(
+            h,
+            GWL_EXSTYLE,
+            ex | (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) as isize,
+        );
+        let _ = SetLayeredWindowAttributes(h, COLORREF(0), 255, LWA_ALPHA);
+    }
+}

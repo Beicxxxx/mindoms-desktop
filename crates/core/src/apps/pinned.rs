@@ -99,6 +99,103 @@ impl PinnedList {
     }
 }
 
+/// One pin read from the Windows taskbar (APP-04).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TaskbandPin {
+    /// A shortcut file in the taskbar's pinned-shortcut folder, by file name.
+    Shortcut(String),
+    /// A packaged app pinned without a shortcut file, by AUMID.
+    Aumid(String),
+}
+
+/// UTF-16LE runs of printable characters, at least `min` long, found anywhere in `blob`
+/// (at either byte alignment).
+fn utf16_strings(blob: &[u8], min: usize) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    for align in 0..2 {
+        let mut cur = String::new();
+        let mut start = align;
+        let mut i = align;
+        while i + 1 < blob.len() {
+            let u = u16::from_le_bytes([blob[i], blob[i + 1]]);
+            match char::from_u32(u as u32) {
+                Some(c) if !c.is_control() && u != 0 => {
+                    if cur.is_empty() {
+                        start = i;
+                    }
+                    cur.push(c);
+                }
+                _ => {
+                    if cur.chars().count() >= min {
+                        out.push((start, std::mem::take(&mut cur)));
+                    }
+                    cur.clear();
+                }
+            }
+            i += 2;
+        }
+        if cur.chars().count() >= min {
+            out.push((start, cur));
+        }
+    }
+    out.sort_by_key(|(p, _)| *p);
+    out
+}
+
+fn looks_like_aumid(s: &str) -> bool {
+    // `PackageFamilyName!AppId`: family name is `Name_PublisherId` (13 lower-case chars).
+    let Some((family, app)) = s.split_once('!') else {
+        return false;
+    };
+    let Some((_, publisher)) = family.rsplit_once('_') else {
+        return false;
+    };
+    publisher.len() == 13
+        && publisher.chars().all(|c| c.is_ascii_alphanumeric())
+        && !app.is_empty()
+        && !s.contains([' ', '\\', '/'])
+}
+
+/// Order of the taskbar's pins (APP-04). `blob` is the `Favorites` value of
+/// `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband`, which holds the pins
+/// in taskbar order; `shortcuts` are the file names in the pinned-shortcut folder. The blob's
+/// layout is not documented, so it is only searched for the shortcut names and for AUMIDs;
+/// shortcuts not found in it follow in name order.
+pub fn taskband_order(blob: &[u8], shortcuts: &[String]) -> Vec<TaskbandPin> {
+    let mut out: Vec<TaskbandPin> = Vec::new();
+    let mut seen_lnk: Vec<String> = Vec::new();
+    for (_, s) in utf16_strings(blob, 5) {
+        let lower = s.to_lowercase();
+        if let Some(name) = shortcuts
+            .iter()
+            .find(|n| lower.ends_with(&n.to_lowercase()) && !seen_lnk.contains(n))
+        {
+            seen_lnk.push(name.clone());
+            out.push(TaskbandPin::Shortcut(name.clone()));
+            continue;
+        }
+        // An AUMID may follow other bytes in the same run: keep the trailing run of
+        // characters an AUMID can contain.
+        let tail = s
+            .char_indices()
+            .rev()
+            .take_while(|(_, c)| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '!'))
+            .last()
+            .map_or(s.len(), |(i, _)| i);
+        let candidate = &s[tail..];
+        if looks_like_aumid(candidate) {
+            let pin = TaskbandPin::Aumid(candidate.to_owned());
+            if !out.contains(&pin) {
+                out.push(pin);
+            }
+        }
+    }
+    let mut rest: Vec<&String> = shortcuts.iter().filter(|n| !seen_lnk.contains(n)).collect();
+    rest.sort_by_key(|n| n.to_lowercase());
+    out.extend(rest.into_iter().map(|n| TaskbandPin::Shortcut(n.clone())));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,5 +252,29 @@ mod tests {
         let (l, err) = PinnedList::load(&d.path().join("none.toml"));
         assert_eq!(l, PinnedList::default());
         assert!(err.is_none());
+    }
+
+    fn utf16(s: &str) -> Vec<u8> {
+        s.encode_utf16().flat_map(|u| u.to_le_bytes()).collect()
+    }
+
+    // APP-04a: order follows the blob; AUMIDs without shortcut files are found too.
+    #[test]
+    fn taskband_order_follows_blob() {
+        let mut blob = vec![1, 2, 3];
+        blob.extend(utf16("Microsoft Edge.lnk"));
+        blob.extend([0, 0, 7]);
+        blob.extend(utf16("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"));
+        blob.extend([0, 0]);
+        let shortcuts = vec!["Zoom.lnk".to_string(), "Microsoft Edge.lnk".to_string()];
+        assert_eq!(
+            taskband_order(&blob, &shortcuts),
+            vec![
+                TaskbandPin::Shortcut("Microsoft Edge.lnk".into()),
+                TaskbandPin::Aumid("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App".into()),
+                TaskbandPin::Shortcut("Zoom.lnk".into()),
+            ]
+        );
+        assert!(!looks_like_aumid("hello!world"));
     }
 }

@@ -8,29 +8,47 @@
 
 ## 状态
 
-早期开发阶段，目前还不能使用。工作区可以构建。每个组件目前都是占位程序：输出一行日志后退出。
+早期开发，里程碑 M1（用菜单栏、程序坞和托盘代替 Windows 任务栏）。代码在 CI 的 Windows 环境里能构建，测试和代码检查都通过。还没有在真实的 Windows 11 电脑上运行过，请当作未验证。
+
+M1 包含：
+
+- **外壳监管进程和看门狗**：启动并在需要时重启其他进程；隐藏 Windows 任务栏，退出或崩溃时还原；让最大化窗口避开菜单栏和程序坞。
+- **菜单栏**：前台应用的菜单、系统菜单、时钟、电池、输入法和系统托盘。
+- **程序坞**：固定和运行中的应用、最小化窗口、下载和废纸篓、右键菜单、拖动排序、拖放文件、自动隐藏和智能隐藏。
+
+运行时的快捷键：
+
+| 按键 | 作用 |
+|---|---|
+| Ctrl+Alt+Shift+F12 | 退出 Mindoms，还原 Windows 任务栏 |
+| Ctrl+Alt+Shift+F11 | 紧急还原，外壳卡死时由看门狗处理 |
 
 ## 架构
 
-Mindoms 是多进程桌面外壳。桌面的每个部分在独立进程中运行，一个部分崩溃不会影响其他部分。
+Mindoms 是多进程外壳。桌面的每个部分都是单独的进程，一个崩溃不会拖垮其他部分。
 
 | Crate | 类型 | 用途 |
 |---|---|---|
-| `mindoms-shell` | 可执行程序 | 监管进程，启动并监视其他进程。 |
-| `menubar`（`mindoms-menubar`） | 可执行程序 | 屏幕顶部的菜单栏。 |
-| `dock`（`mindoms-dock`） | 可执行程序 | 程序坞（Dock）。 |
-| `desktop`（`mindoms-desktop`） | 可执行程序 | 桌面：壁纸与图标。 |
-| `ui`（`mindoms-ui`） | 库 | Direct2D / DirectComposition 界面层。 |
-| `i18n`（`mindoms-i18n`） | 库 | 基于 Fluent 和 ICU4X 的本地化。从第一天起支持简体中文和英文。 |
-| `common`（`mindoms-common`） | 库 | 共享的设置、进程间通信和日志。 |
+| `mindoms-shell` | 可执行 | 监管进程和看门狗。启动并监视其他进程，管理任务栏和工作区。 |
+| `menubar`（`mindoms-menubar`） | 可执行 | 屏幕顶部的菜单栏，以及系统托盘宿主。 |
+| `dock`（`mindoms-dock`） | 可执行 | 程序坞。 |
+| `desktop`（`mindoms-desktop`） | 可执行 | 桌面（后续里程碑；目前是占位程序）。 |
+| `ui`（`mindoms-ui`） | 库 | 玻璃材质（Windows.UI.Composition）、Direct2D 绘制、DirectWrite 字体、弹出菜单。 |
+| `i18n`（`mindoms-i18n`） | 库 | 基于 Fluent 和 ICU4X 的本地化。简体中文和英文从第一天起支持。 |
+| `common`（`mindoms-common`） | 库 | Windows 相关的共享代码：设置、进程间通信、心跳、应用窗口、受保护文件夹、日志。 |
+| `core`（`mindoms-core`） | 库 | 来自行为规格、与平台无关的逻辑，可在任何系统上做单元测试。 |
 
-计划实现的功能见行为清单 [`docs/feature-inventory.zh.md`](docs/feature-inventory.zh.md)。
+计划功能见行为清单 [`docs/feature-inventory.zh.md`](docs/feature-inventory.zh.md)。设计数值及其来源见 [`docs/design-tokens.zh.md`](docs/design-tokens.zh.md)。第三方素材及许可证见 [`ASSETS.md`](ASSETS.md)。
+
+## 字体
+
+拉丁字母和数字用 Inter，中文用 vivo Sans，再回退到微软雅黑 UI 和系统字体。两种字体都不放在本仓库里。安装包把它们放到程序旁边的 `fonts` 文件夹；没有它们时 Mindoms 使用回退字体。
 
 ## 构建
 
 环境要求：
 
-- Windows 10 或 11，x86-64
+- Windows 11，x86-64（M1 只支持 Windows 11）
 - Rust stable 与 `x86_64-pc-windows-msvc` 目标（由 `rust-toolchain.toml` 自动安装）
 - Visual Studio Build Tools，并安装「使用 C++ 的桌面开发」工作负载（提供 MSVC 链接器和 Windows SDK）
 

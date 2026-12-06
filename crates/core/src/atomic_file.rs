@@ -38,6 +38,7 @@ pub fn write(target: &Path, bytes: &[u8]) -> io::Result<()> {
         fs::rename(&tmp, target)
     })();
     if result.is_err() {
+        // PROTECT-CHECKED: removes only the temporary file this function just created.
         let _ = fs::remove_file(&tmp);
     }
     result
@@ -59,6 +60,7 @@ pub fn clean_stale_temps(target: &Path) {
     for e in entries.flatten() {
         let n = e.file_name().to_string_lossy().into_owned();
         if n.starts_with(&prefix) && n.ends_with(".tmp") {
+            // PROTECT-CHECKED: removes only Mindoms's own leftover temporary files.
             let _ = fs::remove_file(e.path());
         }
     }

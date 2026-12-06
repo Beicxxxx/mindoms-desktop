@@ -1,0 +1,4 @@
+# Link the C runtime statically on Windows so no VC++ redistributable is needed (P0X-03).
+# CI sets RUSTFLAGS explicitly (which overrides this table), so it repeats the flag there.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

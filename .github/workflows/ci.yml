@@ -10,12 +10,14 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  RUSTFLAGS: -D warnings
 
 jobs:
-  check:
+  windows:
     name: Windows (x86_64-pc-windows-msvc)
     runs-on: windows-latest
+    env:
+      # RUSTFLAGS replaces .cargo/config.toml's target rustflags, so crt-static is repeated here.
+      RUSTFLAGS: -D warnings -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v4
 
@@ -35,3 +37,48 @@ jobs:
 
       - name: Test
         run: cargo test --workspace --locked
+
+      - name: Build release
+        run: cargo build --workspace --release --locked
+
+      - name: Check imported DLLs (P0X-03a)
+        shell: pwsh
+        run: ./ci/check-imports.ps1 -Dir target/release
+
+      - name: Source checks (P0X-01d, P0X-04a, P0X-05b)
+        shell: bash
+        run: ./ci/check-sources.sh
+
+      - name: Upload release binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: mindoms-windows-x64
+          path: |
+            target/release/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  core:
+    name: Core logic (Linux)
+    runs-on: ubuntu-latest
+    env:
+      RUSTFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Test mindoms-core
+        run: cargo test -p mindoms-core --locked
+      - name: Check every crate compiles for Windows
+        run: cargo check --workspace --all-targets --target x86_64-pc-windows-msvc --locked
+
+  licenses:
+    name: Dependency licenses and advisories (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --all-features

@@ -153,6 +153,7 @@ mod tests {
             fs::write(d.path().join(f), b"").unwrap();
         }
         assert_eq!(detect(&d.path().join("Foo.exe"), ""), ChromiumKind::Direct);
+        // PROTECT-CHECKED: test temp directory.
         fs::remove_file(d.path().join("icudtl.dat")).unwrap();
         assert_eq!(
             detect(&d.path().join("Foo.exe"), ""),

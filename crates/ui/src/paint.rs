@@ -196,3 +196,99 @@ pub fn bitmap(ctx: &ID2D1DeviceContext, bmp: &ID2D1Bitmap, r: RectF, opacity: f3
     };
     Ok(())
 }
+
+fn path(
+    ctx: &ID2D1DeviceContext,
+    build: impl FnOnce(&windows::Win32::Graphics::Direct2D::Common::ID2D1SimplifiedGeometrySink),
+) -> Result<windows::Win32::Graphics::Direct2D::ID2D1PathGeometry> {
+    // SAFETY: the sink is closed before the geometry is used.
+    unsafe {
+        let geo = ctx.GetFactory()?.CreatePathGeometry()?;
+        let sink = geo.Open()?;
+        build(&sink);
+        sink.Close()?;
+        Ok(geo)
+    }
+}
+
+/// Stroke a circular arc. Angles in degrees, 0 = right, clockwise (y points down).
+#[allow(clippy::too_many_arguments)]
+pub fn arc(
+    ctx: &ID2D1DeviceContext,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    start_deg: f32,
+    sweep_deg: f32,
+    width: f32,
+    c: Color,
+) -> Result<()> {
+    use windows::core::Interface;
+    use windows::Win32::Graphics::Direct2D::Common::{
+        D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_OPEN, D2D_SIZE_F,
+    };
+    use windows::Win32::Graphics::Direct2D::{
+        ID2D1GeometrySink, D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL,
+        D2D1_SWEEP_DIRECTION_CLOCKWISE,
+    };
+    let at = |a: f32| Vector2 {
+        x: cx + r * a.to_radians().cos(),
+        y: cy + r * a.to_radians().sin(),
+    };
+    let geo = path(ctx, |sink| {
+        // SAFETY: an open sink; the arc segment needs the full geometry sink interface.
+        unsafe {
+            sink.BeginFigure(at(start_deg), D2D1_FIGURE_BEGIN_HOLLOW);
+            if let Ok(g) = sink.cast::<ID2D1GeometrySink>() {
+                g.AddArc(&D2D1_ARC_SEGMENT {
+                    point: at(start_deg + sweep_deg),
+                    size: D2D_SIZE_F {
+                        width: r,
+                        height: r,
+                    },
+                    rotationAngle: 0.0,
+                    sweepDirection: D2D1_SWEEP_DIRECTION_CLOCKWISE,
+                    arcSize: if sweep_deg.abs() > 180.0 {
+                        D2D1_ARC_SIZE_LARGE
+                    } else {
+                        D2D1_ARC_SIZE_SMALL
+                    },
+                });
+            }
+            sink.EndFigure(D2D1_FIGURE_END_OPEN);
+        }
+    })?;
+    let b = brush(ctx, c)?;
+    // SAFETY: valid geometry and brush.
+    unsafe { ctx.DrawGeometry(&geo, &b, width, None) };
+    Ok(())
+}
+
+/// Fill a closed polygon.
+pub fn fill_polygon(ctx: &ID2D1DeviceContext, pts: &[(f32, f32)], c: Color) -> Result<()> {
+    use windows::Win32::Graphics::Direct2D::Common::{
+        D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED,
+    };
+    let Some(first) = pts.first() else {
+        return Ok(());
+    };
+    let rest: Vec<Vector2> = pts[1..].iter().map(|&(x, y)| Vector2 { x, y }).collect();
+    let geo = path(ctx, |sink| {
+        // SAFETY: an open sink.
+        unsafe {
+            sink.BeginFigure(
+                Vector2 {
+                    x: first.0,
+                    y: first.1,
+                },
+                D2D1_FIGURE_BEGIN_FILLED,
+            );
+            sink.AddLines(&rest);
+            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+        }
+    })?;
+    let b = brush(ctx, c)?;
+    // SAFETY: valid geometry and brush.
+    unsafe { ctx.FillGeometry(&geo, &b, None) };
+    Ok(())
+}

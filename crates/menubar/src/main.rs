@@ -5,6 +5,7 @@
 mod actions;
 mod appmenu;
 mod bar;
+mod probe;
 mod status;
 mod tray_host;
 
@@ -29,6 +30,8 @@ pub(crate) const STEM: &str = Component::MenuBar.executable_stem();
 const CONTROLLER_CLASS: &str = "Mindoms.MenuBar.Controller";
 /// Tray icons changed.
 pub(crate) const WM_APP_TRAY: u32 = WM_APP + 1;
+/// Wi-Fi, sound or Bluetooth changed.
+const WM_APP_STATUS: u32 = WM_APP + 2;
 /// Rebuild bars after a display change (debounced, COM-30).
 const TIMER_DISPLAYS: usize = 1;
 
@@ -101,6 +104,10 @@ unsafe extern "system" fn controller_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM)
     match m {
         WM_APP_TRAY => {
             bar::with(|a| a.tray_changed());
+            LRESULT(0)
+        }
+        WM_APP_STATUS => {
+            bar::with(|a| a.tick());
             LRESULT(0)
         }
         WM_DISPLAYCHANGE => {
@@ -189,6 +196,17 @@ fn main() {
     }) {
         tracing::error!("cannot create the tray host: {e}");
     }
+
+    // Wi-Fi, sound and Bluetooth (MB-27, MB-29) on a background thread (MB-42).
+    let ctl = controller().map(|h| h.0 as isize);
+    probe::start(move || {
+        if let Some(h) = ctl {
+            // SAFETY: posting to our own window.
+            unsafe {
+                let _ = PostMessageW(Some(HWND(h as *mut _)), WM_APP_STATUS, WPARAM(0), LPARAM(0));
+            }
+        }
+    });
 
     ipc::send(
         SHELL_CLASS,

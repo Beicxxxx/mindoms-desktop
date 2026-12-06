@@ -19,7 +19,20 @@ pub enum Status {
     ControlCenter,
     Search,
     Input(String),
-    Battery { percent: u8, charging: bool },
+    Battery {
+        percent: u8,
+        charging: bool,
+    },
+    Wifi {
+        bars: u8,
+        connected: bool,
+    },
+    Sound {
+        percent: u8,
+        muted: bool,
+        headphones: bool,
+    },
+    Bluetooth,
 }
 
 impl Status {
@@ -251,6 +264,128 @@ pub fn draw_chevron(ctx: &ID2D1DeviceContext, cx: f32, cy: f32, size: f32, c: Co
             stroke,
             c,
         )?;
+    }
+    Ok(())
+}
+
+/// Wi-Fi fan: a dot and three arcs; arcs above the signal level are dimmed (MB-27).
+pub fn draw_wifi(
+    ctx: &ID2D1DeviceContext,
+    cx: f32,
+    cy: f32,
+    size: f32,
+    bars: u8,
+    connected: bool,
+    c: Color,
+) -> Result<()> {
+    let stroke = (size * 0.1).max(1.2);
+    let base_y = cy + size * 0.36;
+    let dim = c.with_alpha(c.a * 0.3);
+    paint::fill_circle(ctx, cx, base_y - stroke * 0.3, stroke * 0.85, c)?;
+    for i in 1..=3u8 {
+        let r = size * 0.26 * i as f32;
+        let col = if connected && i <= bars { c } else { dim };
+        paint::arc(ctx, cx, base_y, r, 225.0, 90.0, stroke, col)?;
+    }
+    Ok(())
+}
+
+/// Speaker with sound waves by level, a cross when muted, or headphones (MB-29).
+#[allow(clippy::too_many_arguments)]
+pub fn draw_sound(
+    ctx: &ID2D1DeviceContext,
+    cx: f32,
+    cy: f32,
+    size: f32,
+    percent: u8,
+    muted: bool,
+    headphones: bool,
+    c: Color,
+) -> Result<()> {
+    let stroke = (size * 0.09).max(1.1);
+    if headphones {
+        let r = size * 0.36;
+        paint::arc(ctx, cx, cy, r, 180.0, 180.0, stroke, c)?;
+        for dx in [-r, r] {
+            paint::fill_rounded(
+                ctx,
+                RectF::new(
+                    cx + dx - size * 0.1,
+                    cy - size * 0.02,
+                    size * 0.2,
+                    size * 0.36,
+                ),
+                size * 0.06,
+                c,
+            )?;
+        }
+        return Ok(());
+    }
+    let x0 = cx - size * 0.42;
+    let body = [
+        (x0, cy - size * 0.14),
+        (x0 + size * 0.16, cy - size * 0.14),
+        (x0 + size * 0.38, cy - size * 0.36),
+        (x0 + size * 0.38, cy + size * 0.36),
+        (x0 + size * 0.16, cy + size * 0.14),
+        (x0, cy + size * 0.14),
+    ];
+    paint::fill_polygon(ctx, &body, c)?;
+    let wx = x0 + size * 0.38;
+    if muted {
+        let s = size * 0.14;
+        let mx = wx + size * 0.3;
+        paint::line(ctx, mx - s, cy - s, mx + s, cy + s, stroke, c)?;
+        paint::line(ctx, mx - s, cy + s, mx + s, cy - s, stroke, c)?;
+        return Ok(());
+    }
+    let waves = match percent {
+        0 => 0,
+        1..=33 => 1,
+        34..=66 => 2,
+        _ => 3,
+    };
+    for i in 1..=3u8 {
+        let col = if i <= waves {
+            c
+        } else {
+            c.with_alpha(c.a * 0.3)
+        };
+        paint::arc(
+            ctx,
+            wx - size * 0.06,
+            cy,
+            size * 0.16 * i as f32,
+            -45.0,
+            90.0,
+            stroke,
+            col,
+        )?;
+    }
+    Ok(())
+}
+
+/// Bluetooth rune drawn from lines (MB-29).
+pub fn draw_bluetooth(
+    ctx: &ID2D1DeviceContext,
+    cx: f32,
+    cy: f32,
+    size: f32,
+    c: Color,
+) -> Result<()> {
+    let stroke = (size * 0.08).max(1.1);
+    let h = size * 0.42;
+    let w = size * 0.2;
+    let pts = [
+        (cx - w, cy - h * 0.5),
+        (cx + w, cy + h * 0.5),
+        (cx, cy + h),
+        (cx, cy - h),
+        (cx + w, cy - h * 0.5),
+        (cx - w, cy + h * 0.5),
+    ];
+    for p in pts.windows(2) {
+        paint::line(ctx, p[0].0, p[0].1, p[1].0, p[1].1, stroke, c)?;
     }
     Ok(())
 }

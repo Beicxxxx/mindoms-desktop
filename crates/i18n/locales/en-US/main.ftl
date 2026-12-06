@@ -132,3 +132,14 @@ about-body = Mindoms { $version }
 
     Licence files: { $folder }
     Choose OK to open this folder.
+
+## Wi-Fi, sound, Bluetooth (MB-27, MB-29)
+wifi-connected-name = Wi-Fi: { $name }
+wifi-connected = Wi-Fi: Connected
+wifi-disconnected = Wi-Fi: Not Connected
+wifi-settings = Network Settings…
+sound-volume = Volume { $percent }%
+sound-mute = Mute
+sound-settings = Sound Settings…
+bluetooth = Bluetooth
+bluetooth-settings = Bluetooth Settings…

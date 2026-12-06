@@ -342,10 +342,36 @@ impl App {
         if self.settings.menubar.show_input_method {
             v.push(Status::Input(status::input_label()));
         }
+        let probe = crate::probe::snapshot();
+        if self.settings.menubar.show_wifi {
+            match probe.wifi {
+                crate::probe::Wifi::Hidden => {}
+                crate::probe::Wifi::Disconnected => v.push(Status::Wifi {
+                    bars: 0,
+                    connected: false,
+                }),
+                crate::probe::Wifi::Connected { bars, .. } => v.push(Status::Wifi {
+                    bars,
+                    connected: true,
+                }),
+            }
+        }
         if self.settings.menubar.show_battery {
             if let Some((percent, charging)) = status::battery() {
                 v.push(Status::Battery { percent, charging });
             }
+        }
+        if self.settings.menubar.show_sound {
+            if let Some(snd) = probe.sound {
+                v.push(Status::Sound {
+                    percent: snd.percent,
+                    muted: snd.muted,
+                    headphones: snd.headphones,
+                });
+            }
+        }
+        if self.settings.menubar.show_bluetooth && probe.bluetooth {
+            v.push(Status::Bluetooth);
         }
         v
     }
@@ -401,6 +427,7 @@ impl App {
                         px(self.g.fonts.text_width(t, title_style).max(icon_pt * 0.8) + 8.0)
                     }
                     Status::Battery { .. } => px(icon_pt * 1.6),
+                    Status::Wifi { .. } | Status::Sound { .. } => px(icon_pt * 1.1),
                     _ => px(icon_pt),
                 })
                 .collect();
@@ -568,6 +595,24 @@ impl App {
                     Status::Battery { percent, charging } => {
                         status::draw_battery(ctx, cx, cy, icon_pt, *percent, *charging, color)?
                     }
+                    Status::Wifi { bars, connected } => {
+                        status::draw_wifi(ctx, cx, cy, icon_pt, *bars, *connected, color)?
+                    }
+                    Status::Sound {
+                        percent,
+                        muted,
+                        headphones,
+                    } => status::draw_sound(
+                        ctx,
+                        cx,
+                        cy,
+                        icon_pt * 0.95,
+                        *percent,
+                        *muted,
+                        *headphones,
+                        color,
+                    )?,
+                    Status::Bluetooth => status::draw_bluetooth(ctx, cx, cy, icon_pt, color)?,
                 }
             }
             for (i, s) in lay.tray.iter().enumerate() {
@@ -808,6 +853,63 @@ impl App {
                 ),
                 Entry::Separator,
                 Entry::item(t("battery-settings"), Action::Sys(Sys::Settings)),
+            ],
+            Status::Wifi { .. } => {
+                let probe = crate::probe::snapshot();
+                let head = match probe.wifi {
+                    crate::probe::Wifi::Connected { name: Some(n), .. } => {
+                        self.fmt("wifi-connected-name", "name", &n)
+                    }
+                    crate::probe::Wifi::Connected { name: None, .. } => t("wifi-connected"),
+                    _ => t("wifi-disconnected"),
+                };
+                vec![
+                    Entry::disabled(head, Action::Nothing),
+                    Entry::Separator,
+                    Entry::item(
+                        t("wifi-settings"),
+                        Action::OpenUri("ms-settings:network-wifi".into()),
+                    ),
+                ]
+            }
+            Status::Sound { percent, muted, .. } => {
+                let mut v = vec![
+                    Entry::disabled(
+                        self.fmt("sound-volume", "percent", &percent.to_string()),
+                        Action::Nothing,
+                    ),
+                    Entry::Separator,
+                ];
+                for p in [0u8, 25, 50, 75, 100] {
+                    v.push(Entry::Item {
+                        text: format!("{p}%"),
+                        shortcut: None,
+                        enabled: true,
+                        checked: !*muted && percent.abs_diff(p) <= 12,
+                        action: Action::Volume(Some(p), Some(false)),
+                    });
+                }
+                v.push(Entry::Item {
+                    text: t("sound-mute"),
+                    shortcut: None,
+                    enabled: true,
+                    checked: *muted,
+                    action: Action::Volume(None, Some(!*muted)),
+                });
+                v.push(Entry::Separator);
+                v.push(Entry::item(
+                    t("sound-settings"),
+                    Action::OpenUri("ms-settings:sound".into()),
+                ));
+                v
+            }
+            Status::Bluetooth => vec![
+                Entry::disabled(t("bluetooth"), Action::Nothing),
+                Entry::Separator,
+                Entry::item(
+                    t("bluetooth-settings"),
+                    Action::OpenUri("ms-settings:bluetooth".into()),
+                ),
             ],
             _ => Vec::new(),
         }

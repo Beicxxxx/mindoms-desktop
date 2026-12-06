@@ -67,6 +67,10 @@ pub enum Action {
     Focus(u64),
     HelpSearch,
     ClockSettings,
+    /// Open a settings page or other URI.
+    OpenUri(String),
+    /// Set the output volume and/or mute (MB-29).
+    Volume(Option<u8>, Option<bool>),
     TrayOpen(IconKey),
     TrayToggle {
         exe: String,
@@ -268,6 +272,20 @@ pub fn run(a: &Action, texts: &ConfirmTexts) {
     match a {
         Action::Sys(s) => run_sys(s, texts),
         Action::Recent(p) => shell_open(&p.to_string_lossy()),
+        Action::OpenUri(u) => shell_open(u),
+        Action::Volume(p, m) => {
+            let (p, m) = (*p, *m);
+            std::thread::spawn(move || {
+                // SAFETY: first COM call on this thread.
+                let _ = unsafe {
+                    windows::Win32::System::Com::CoInitializeEx(
+                        None,
+                        windows::Win32::System::Com::COINIT_MULTITHREADED,
+                    )
+                };
+                crate::probe::set_volume(p, m);
+            });
+        }
         Action::AppAbout(_, exe) => {
             // "About": the executable's Properties dialog.
             if let Some(exe) = exe {

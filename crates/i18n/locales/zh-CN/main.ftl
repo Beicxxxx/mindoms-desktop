@@ -132,3 +132,14 @@ about-body = Mindoms { $version }
 
     许可证文件在：{ $folder }
     选择“确定”打开这个文件夹。
+
+## Wi-Fi、声音、蓝牙（MB-27、MB-29）
+wifi-connected-name = Wi-Fi：{ $name }
+wifi-connected = Wi-Fi：已连接
+wifi-disconnected = Wi-Fi：未连接
+wifi-settings = 网络设置…
+sound-volume = 音量 { $percent }%
+sound-mute = 静音
+sound-settings = 声音设置…
+bluetooth = 蓝牙
+bluetooth-settings = 蓝牙设置…

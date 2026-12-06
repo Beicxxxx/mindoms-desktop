@@ -23,4 +23,4 @@ The in-app credit is in the menu bar's system menu, About Mindoms. It names both
 
 ## Sounds, cursors, wallpapers
 
-None yet. The Dock's "poof" sound and animation (DK-30) and the Trash sound (DK-25) need original assets; they are not started.
+None yet. The Dock's removal "poof" animation (DK-30) is drawn in code (crates/core/src/dock/poof.rs), with no image asset. The poof sound and the Trash sound (DK-25) need original recordings; they are not started.

@@ -59,13 +59,14 @@
 | `motion.dock_magnify_settle` | 150.0 | ms | 二手来源 | Mindoms spec docs/specs/05-dock.md |
 | `motion.dock_bounce_hop` | 620.0 | ms | 二手来源 | Mindoms spec docs/specs/05-dock.md |
 | `motion.dock_item_in_out` | 300.0 | ms | 二手来源 | Mindoms spec docs/specs/05-dock.md |
+| `motion.dock_poof` | 400.0 | ms | 估计值 | No public source; screenshots cannot show timing. Measure frame by frame from an official macOS 27 demo video |
 | `motion.menu_fade_out` | 150.0 | ms | 估计值 | No public source found yet; measure from official macOS 27 screenshots (apple.com newsroom / WWDC26) before acceptance |
 
 颜色令牌（系统强调色、标签色）在同一文件的 `color` 模块里，来源是 HIG「Color」页的系统颜色表；标签色是估计值。
 
 ## 待测量（估计值）
 
-以下 14 个令牌是估计值，M1 验收前要在官方 macOS 27 截图上测量并更新：
+以下 15 个令牌是估计值，M1 验收前要在官方 macOS 27 截图（时长类用官方演示视频逐帧）上测量并更新：
 
 - `menubar.status_icon_size`
 - `menubar.title_highlight_radius`
@@ -80,6 +81,7 @@
 - `glass.tint_light_alpha`
 - `glass.tint_dark_alpha`
 - `glass.edge_highlight_alpha`
+- `motion.dock_poof`
 - `motion.menu_fade_out`
 
 测量方法：取 apple.com 或新闻稿里 100% 缩放的 macOS 27 截图，量出像素值后按截图缩放比（Retina 为 2）换算成 pt。记下截图链接，把等级改为「已测量」。

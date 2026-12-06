@@ -7,6 +7,7 @@ pub mod drag;
 pub mod layout;
 pub mod magnify;
 pub mod menu_pos;
+pub mod poof;
 pub mod smart_hide;
 
 use crate::apps::identity::AppId;

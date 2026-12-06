@@ -63,6 +63,7 @@ pub const BG_CLASS: &str = "Mindoms.Dock.Background";
 pub const THUMB_CLASS: &str = "Mindoms.Dock.Thumbnails";
 pub const ICON_CLASS: &str = "Mindoms.Dock.Icons";
 pub const ZONE_CLASS: &str = "Mindoms.Dock.Input";
+pub const POOF_CLASS: &str = "Mindoms.Dock.Poof";
 
 /// A layered window at alpha 1/255: invisible, but it takes mouse input over its whole area.
 fn create_zone_window() -> Result<HWND> {
@@ -294,6 +295,9 @@ pub struct Wins {
     pub icon: HWND,
     bg_layer: Layer,
     layer: Layer,
+    /// Click-through window for the removal cloud (DK-30), shown only while it plays.
+    poof: HWND,
+    poof_layer: Layer,
     /// Rects last applied (screen), and whether shown.
     placed: Option<(Rect, Rect)>,
 }
@@ -310,6 +314,14 @@ pub struct Drag {
     pub id: AppId,
     pub pinned_index: Option<usize>,
     pub cursor: Point,
+}
+
+/// A removal cloud being played (DK-30).
+pub struct Poof {
+    start: Instant,
+    /// Window rect (screen pixels).
+    rect: Rect,
+    icon: Option<ID2D1Bitmap1>,
 }
 
 #[derive(Debug, Clone)]
@@ -348,6 +360,7 @@ pub struct App {
     pub hover: Option<Key>,
     pub press: Option<Press>,
     pub drag: Option<Drag>,
+    pub poof: Option<Poof>,
     pub resize: Option<Resize>,
     pub menu_open: bool,
     pub drop_hover: Option<Key>,
@@ -421,6 +434,7 @@ pub fn start(l10n: Localizer, controller: HWND, icon_msg: u32) -> Result<()> {
         hover: None,
         press: None,
         drag: None,
+        poof: None,
         resize: None,
         menu_open: false,
         drop_hover: None,
@@ -493,12 +507,16 @@ impl App {
         let thumb = window::create_shell_window(THUMB_CLASS, 0, 0, 1, 1)?;
         let icon = window::create_shell_window(ICON_CLASS, 0, 0, 1, 1)?;
         let zone = create_zone_window()?;
+        let poof = window::create_shell_window(POOF_CLASS, 0, 0, 1, 1)?;
         window::make_click_through(thumb);
         window::make_click_through(icon);
+        window::make_click_through(poof);
         let bg_layer = Layer::new(&self.g, bg)?;
         bg_layer.set_glass(&self.g, Some(self.glass()), 0.0)?;
         let layer = Layer::new(&self.g, icon)?;
         layer.set_glass(&self.g, None, 0.0)?;
+        let poof_layer = Layer::new(&self.g, poof)?;
+        poof_layer.set_glass(&self.g, None, 0.0)?;
         crate::drop::register(bg);
         crate::drop::register(zone);
         self.wins = Some(Wins {
@@ -509,6 +527,8 @@ impl App {
             icon,
             bg_layer,
             layer,
+            poof,
+            poof_layer,
             placed: None,
         });
         Ok(())
@@ -888,6 +908,97 @@ impl App {
     }
 
     /// One animation frame or idle poll.
+    /// Start the removal cloud where `id` was dropped (DK-30b).
+    pub fn start_poof(&mut self, at: Point, id: &AppId) {
+        let Some(geo) = self.geo.clone() else { return };
+        let icon_px = geo.icon.round() as i32;
+        let icon = self
+            .icon_source(&Key::App(id.clone()))
+            .and_then(|s| self.icons.get(&s, icon_px).cloned());
+        let side = icon_px * 2;
+        let rect = Rect::new(
+            at.x - side / 2,
+            at.y - side / 2,
+            at.x + side / 2,
+            at.y + side / 2,
+        );
+        let Some(w) = self.wins.as_mut() else { return };
+        w.poof_layer.scale = geo.dpi as f32 / 96.0;
+        let _ = w.poof_layer.resize(side, side);
+        // SAFETY: our own window.
+        unsafe {
+            let _ = windows::Win32::UI::WindowsAndMessaging::SetWindowPos(
+                w.poof,
+                Some(HWND_TOPMOST),
+                rect.left,
+                rect.top,
+                side,
+                side,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+        }
+        self.poof = Some(Poof {
+            start: Instant::now(),
+            rect,
+            icon,
+        });
+        self.animate_start();
+    }
+
+    /// Draw the next frame of the removal cloud; false once it has finished.
+    fn step_poof(&mut self) -> bool {
+        use mindoms_core::dock::poof;
+        let Some(p) = &self.poof else { return false };
+        let t = p.start.elapsed().as_secs_f32() * 1000.0 / tokens::MOTION_DOCK_POOF.value;
+        let Some(w) = &self.wins else { return false };
+        if t >= 1.0 {
+            // SAFETY: our own window.
+            unsafe {
+                let _ = ShowWindow(w.poof, SW_HIDE);
+            }
+            self.poof = None;
+            return false;
+        }
+        let scale = w.poof_layer.scale;
+        let side = p.rect.width() as f32 / scale;
+        let unit = side / 2.0;
+        let (c, cy) = (side / 2.0, side / 2.0);
+        let (icon_scale, icon_alpha) = poof::icon_at(t);
+        let puffs = poof::puffs_at(t);
+        let _ = w.poof_layer.draw(|ctx| {
+            if let Some(b) = &p.icon {
+                let s = unit * icon_scale;
+                paint::bitmap(
+                    ctx,
+                    b,
+                    RectF::new(c - s / 2.0, cy - s / 2.0, s, s),
+                    icon_alpha,
+                )?;
+            }
+            // A faint edge first, then the cloud itself, so it reads on light and dark.
+            for q in &puffs {
+                paint::fill_circle(
+                    ctx,
+                    c + q.dx * unit,
+                    cy + q.dy * unit,
+                    q.radius * unit * 1.08,
+                    Color::rgba(0.0, 0.0, 0.0, 0.10 * q.alpha),
+                )?;
+            }
+            for q in &puffs {
+                paint::fill_circle(
+                    ctx,
+                    c + q.dx * unit,
+                    cy + q.dy * unit,
+                    q.radius * unit,
+                    Color::rgba(0.97, 0.97, 0.98, q.alpha),
+                )?;
+            }
+            Ok(())
+        });
+        true
+    }
+
     pub fn frame(&mut self) {
         let now = Instant::now();
         let dt = now.duration_since(self.last_frame).as_secs_f32().min(0.1);
@@ -930,6 +1041,7 @@ impl App {
 
         moving |= self.relayout_positions(dt);
         self.relayout();
+        moving |= self.step_poof();
 
         if !moving {
             self.animating = false;

@@ -37,8 +37,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::dock::{
-    BG_CLASS, ICON_CLASS, THUMB_CLASS, TIMER_DISPLAYS, TIMER_FRAME, TIMER_POLL, TIMER_REFRESH,
-    TIMER_TICK, ZONE_CLASS,
+    BG_CLASS, ICON_CLASS, POOF_CLASS, THUMB_CLASS, TIMER_DISPLAYS, TIMER_FRAME, TIMER_POLL,
+    TIMER_REFRESH, TIMER_TICK, ZONE_CLASS,
 };
 
 pub(crate) const STEM: &str = Component::Dock.executable_stem();
@@ -346,6 +346,7 @@ fn main() {
     msgloop::register_class(ZONE_CLASS, Some(bg_proc));
     msgloop::register_class(THUMB_CLASS, Some(passive_proc));
     msgloop::register_class(ICON_CLASS, Some(passive_proc));
+    msgloop::register_class(POOF_CLASS, Some(passive_proc));
     ipc::send(
         SHELL_CLASS,
         &Message::Hello {

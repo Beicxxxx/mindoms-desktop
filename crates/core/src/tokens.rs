@@ -37,6 +37,7 @@ const SPEC_05: &str = "Mindoms spec docs/specs/05-dock.md";
 const COMMUNITY_DOCK: &str = "Community measurement of macOS 27 Dock screenshots, GNOMAC issue #10 https://github.com/Nayzer974/GNOMAC/issues/10 (secondary; verify against apple.com screenshots)";
 const WINDOW_RADIUS: &str = "Reports differ: 16 pt (github.com/hinrichb/corners README) vs 20 pt (gamery.app/blog/liquid-glass); measure on official screenshots";
 const ICON_GRID: &str = "macOS app icon body 824×824 centred on a 1024×1024 canvas (100 px gutter), Apple Developer Forums thread 670578 https://developer.apple.com/forums/thread/670578. Windows icons fill their square, so the Dock draws them at 824/1024 of the slot to match the visual density of macOS icons";
+const NONE_YET_MOTION: &str = "No public source; screenshots cannot show timing. Measure frame by frame from an official macOS 27 demo video";
 const NONE_YET: &str = "No public source found yet; measure from official macOS 27 screenshots (apple.com newsroom / WWDC26) before acceptance";
 
 macro_rules! token {
@@ -385,6 +386,14 @@ token!(
     SPEC_05
 );
 token!(
+    MOTION_DOCK_POOF,
+    "motion.dock_poof",
+    400.0,
+    "ms",
+    Estimated,
+    NONE_YET_MOTION
+);
+token!(
     MOTION_MENU_FADE_OUT,
     "motion.menu_fade_out",
     150.0,
@@ -437,6 +446,7 @@ pub const ALL: &[Token] = &[
     MOTION_DOCK_MAGNIFY,
     MOTION_DOCK_BOUNCE_HOP,
     MOTION_DOCK_ITEM,
+    MOTION_DOCK_POOF,
     MOTION_MENU_FADE_OUT,
 ];
 

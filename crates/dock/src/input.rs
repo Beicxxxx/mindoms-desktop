@@ -322,7 +322,7 @@ impl App {
         }
         if let Some(d) = self.drag.take() {
             let result = self.drag_result(&d);
-            self.finish_drag(&d.id, result);
+            self.finish_drag(&d, result);
             return None;
         }
         let key = self.key_under(p);
@@ -351,13 +351,15 @@ impl App {
         }
     }
 
-    fn finish_drag(&mut self, id: &AppId, result: Option<DropResult>) {
+    fn finish_drag(&mut self, d: &Drag, result: Option<DropResult>) {
+        let id = &d.id;
         match result {
             Some(DropResult::Reorder(i)) => {
                 self.pinned.move_to(id, i);
                 self.save_pinned();
             }
             Some(DropResult::Remove) => {
+                self.start_poof(d.cursor, id);
                 self.pinned.unpin(id);
                 self.save_pinned();
             }

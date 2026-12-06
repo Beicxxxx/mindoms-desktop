@@ -94,6 +94,8 @@ pub struct App {
     full_screen: HashSet<String>,
     last_tick_ms: u64,
     open_slot: Option<(usize, usize)>,
+    /// MB-03: text colour chosen from the wallpaper while the bar has no background.
+    wall_dark_text: Option<bool>,
 }
 
 thread_local! {
@@ -258,6 +260,7 @@ impl App {
                 }
             }
         }
+        crate::wallpaper::request(self.wallpaper_ask());
         self.redraw(true);
     }
 
@@ -267,8 +270,48 @@ impl App {
         Some(())
     }
 
+    /// What the wallpaper worker should measure: the primary bar's monitor, only while the
+    /// bar has no background (MB-03).
+    fn wallpaper_ask(&self) -> Option<crate::wallpaper::Ask> {
+        if self.settings.menubar.background != MenuBarBackground::None {
+            return None;
+        }
+        let b = self.bars.first()?;
+        Some(crate::wallpaper::Ask {
+            monitor: b.mon.rect,
+            strip_px: self.bar_height_px(b.mon.dpi).max(1) as u32,
+        })
+    }
+
+    /// Light or dark drawing: from the wallpaper when the bar has no background, otherwise
+    /// from the system theme (MB-03).
+    fn compute_dark(&mut self) -> bool {
+        if self.settings.menubar.background == MenuBarBackground::None {
+            if let Some(b) = crate::wallpaper::brightness() {
+                let t = mindoms_core::wallpaper::dark_text(b, self.wall_dark_text);
+                self.wall_dark_text = Some(t);
+                return !t;
+            }
+        } else {
+            self.wall_dark_text = None;
+        }
+        theme::is_dark(self.settings.general.appearance)
+    }
+
+    /// The wallpaper worker measured a new brightness.
+    pub fn wallpaper_changed(&mut self) -> Option<()> {
+        let dark = self.compute_dark();
+        if dark != self.dark {
+            self.dark = dark;
+            self.redraw(true);
+        }
+        Some(())
+    }
+
     pub fn theme_changed(&mut self) -> Option<()> {
-        let dark = theme::is_dark(self.settings.general.appearance);
+        // The wallpaper may have changed too (WM_SETTINGCHANGE); measure again.
+        crate::wallpaper::request(self.wallpaper_ask());
+        let dark = self.compute_dark();
         self.dark = dark;
         let glass = self.glass();
         for b in &self.bars {
@@ -1337,6 +1380,7 @@ pub fn start(l10n: Localizer) -> Result<()> {
             full_screen: HashSet::new(),
             last_tick_ms: 0,
             open_slot: None,
+            wall_dark_text: None,
         })
     });
     with(|a| {

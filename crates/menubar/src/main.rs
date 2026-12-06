@@ -8,6 +8,7 @@ mod bar;
 mod probe;
 mod status;
 mod tray_host;
+mod wallpaper;
 
 use std::cell::RefCell;
 use std::sync::OnceLock;
@@ -32,6 +33,7 @@ const CONTROLLER_CLASS: &str = "Mindoms.MenuBar.Controller";
 pub(crate) const WM_APP_TRAY: u32 = WM_APP + 1;
 /// Wi-Fi, sound or Bluetooth changed.
 const WM_APP_STATUS: u32 = WM_APP + 2;
+const WM_APP_WALLPAPER: u32 = WM_APP + 3;
 /// Rebuild bars after a display change (debounced, COM-30).
 const TIMER_DISPLAYS: usize = 1;
 
@@ -108,6 +110,10 @@ unsafe extern "system" fn controller_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM)
         }
         WM_APP_STATUS => {
             bar::with(|a| a.tick());
+            LRESULT(0)
+        }
+        WM_APP_WALLPAPER => {
+            bar::with(|a| a.wallpaper_changed());
             LRESULT(0)
         }
         WM_DISPLAYCHANGE => {
@@ -197,8 +203,23 @@ fn main() {
         tracing::error!("cannot create the tray host: {e}");
     }
 
-    // Wi-Fi, sound and Bluetooth (MB-27, MB-29) on a background thread (MB-42).
     let ctl = controller().map(|h| h.0 as isize);
+    // Wallpaper brightness for a transparent bar (MB-03), off the UI thread.
+    wallpaper::start(move || {
+        if let Some(h) = ctl {
+            // SAFETY: posting to our own window.
+            unsafe {
+                let _ = PostMessageW(
+                    Some(HWND(h as *mut _)),
+                    WM_APP_WALLPAPER,
+                    WPARAM(0),
+                    LPARAM(0),
+                );
+            }
+        }
+    });
+    bar::with(|a| a.theme_changed());
+    // Wi-Fi, sound and Bluetooth (MB-27, MB-29) on a background thread (MB-42).
     probe::start(move || {
         if let Some(h) = ctl {
             // SAFETY: posting to our own window.

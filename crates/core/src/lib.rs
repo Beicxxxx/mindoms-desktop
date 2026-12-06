@@ -22,5 +22,6 @@ pub mod taskbar;
 pub mod text;
 pub mod tokens;
 pub mod tray;
+pub mod wallpaper;
 pub mod watchdog;
 pub mod workarea;

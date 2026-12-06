@@ -264,7 +264,12 @@ dependencies = [
 name = "mindoms-ui"
 version = "0.1.0"
 dependencies = [
+ "mindoms-common",
+ "mindoms-core",
+ "tracing",
  "windows",
+ "windows-core",
+ "windows-numerics",
 ]
 
 [[package]]

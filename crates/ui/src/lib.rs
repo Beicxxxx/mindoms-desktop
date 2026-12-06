@@ -1,16 +1,19 @@
-//! Mindoms UI layer.
-//!
-//! This crate will hold the Direct2D / DirectComposition rendering and widget code shared by
-//! the menu bar, the Dock and the desktop. For now it only exposes Direct2D factory creation.
+//! Mindoms UI layer: Direct2D / DirectWrite drawing on Windows.UI.Composition visuals, shared
+//! by the menu bar, the Dock and the desktop.
 
-use windows::core::Result;
-use windows::Win32::Graphics::Direct2D::{
-    D2D1CreateFactory, ID2D1Factory1, D2D1_FACTORY_OPTIONS, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-};
+#[cfg(not(windows))]
+compile_error!("Mindoms targets Windows only (x86_64-pc-windows-msvc).");
 
-/// Create a single-threaded Direct2D factory.
-pub fn create_d2d_factory() -> Result<ID2D1Factory1> {
-    let options = D2D1_FACTORY_OPTIONS::default();
-    // SAFETY: `options` is a valid, initialised struct that outlives the call.
-    unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, Some(&options)) }
-}
+pub mod device;
+pub mod glass;
+pub mod icon;
+pub mod layer;
+pub mod paint;
+pub mod text;
+pub mod theme;
+pub mod window;
+
+pub use device::Graphics;
+pub use layer::Layer;
+pub use paint::{Color, RectF};
+pub use text::{Fonts, TextStyle, Weight};

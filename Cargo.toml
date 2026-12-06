@@ -43,3 +43,5 @@ all = { level = "warn", priority = -1 }
 [profile.release]
 lto = "thin"
 codegen-units = 1
+# Line tables let crash reports (module + offset) be resolved to source lines.
+debug = "line-tables-only"

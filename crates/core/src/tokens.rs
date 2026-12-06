@@ -534,6 +534,19 @@ mod tests {
         }
     }
 
+    // docs/design-tokens.zh.md must list every token.
+    #[test]
+    fn every_token_is_documented() {
+        let doc = include_str!("../../../docs/design-tokens.zh.md");
+        for t in ALL {
+            assert!(
+                doc.contains(&format!("`{}`", t.name)),
+                "{} is missing from docs/design-tokens.zh.md",
+                t.name
+            );
+        }
+    }
+
     #[test]
     fn documented_values() {
         assert_eq!(get("menubar.height").unwrap().value, 24.0);

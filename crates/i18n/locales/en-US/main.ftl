@@ -117,3 +117,17 @@ dock-downloads-none = No Files
 dock-protected-title = Some items were not moved to the Trash
 dock-protected-body = These items are protected folders and were left where they are:
 dock-app-missing = The app can’t be found. You can remove it from the Dock with its shortcut menu.
+
+## About Mindoms (font credits: required by the vivo Sans licence)
+sys-about-mindoms = About Mindoms
+about-title = About Mindoms
+about-body = Mindoms { $version }
+    A macOS-style desktop for Windows. Free software under the GNU General Public License, version 3 or later.
+    Mindoms is an independent project, not affiliated with, endorsed or sponsored by Apple or Microsoft.
+
+    Fonts
+    Inter: Rasmus Andersson, SIL Open Font License 1.1.
+    vivo Sans: vivo Mobile Communication Co., Ltd., used under the vivo Sans font licence.
+
+    Licence files: { $folder }
+    Choose OK to open this folder.

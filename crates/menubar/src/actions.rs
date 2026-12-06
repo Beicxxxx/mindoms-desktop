@@ -34,6 +34,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sys {
     About,
+    AboutMindoms,
     Settings,
     Store,
     ForceQuit,
@@ -200,11 +201,21 @@ pub struct ConfirmTexts {
     pub restart: (String, String),
     pub shutdown: (String, String),
     pub logout: (String, String),
+    /// Title and body of the About Mindoms box.
+    pub about: (String, String),
 }
 
 pub fn run_sys(s: &Sys, texts: &ConfirmTexts) {
     match s {
         Sys::About => shell_open("ms-settings:about"),
+        Sys::AboutMindoms => {
+            // vivo Sans licence: the app must credit the font and ship its licence; the
+            // licence files sit next to the fonts (ASSETS.md).
+            if confirm(&texts.about.0, &texts.about.1) {
+                let dir = mindoms_ui::text::bundled_font_dir();
+                shell_open(&dir.to_string_lossy());
+            }
+        }
         Sys::Settings => shell_open("ms-settings:"),
         Sys::Store => shell_open("ms-windows-store:"),
         Sys::ForceQuit => shell_open("taskmgr.exe"),

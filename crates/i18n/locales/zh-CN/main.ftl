@@ -117,3 +117,17 @@ dock-downloads-none = 没有文件
 dock-protected-title = 有些项目没有移到废纸篓
 dock-protected-body = 以下项目是受保护的文件夹，已保留在原处：
 dock-app-missing = 找不到该应用。可以在它的右键菜单里把它从程序坞中移除。
+
+## 关于 Mindoms（字体署名：vivo Sans 协议要求）
+sys-about-mindoms = 关于 Mindoms
+about-title = 关于 Mindoms
+about-body = Mindoms { $version }
+    适用于 Windows 的 macOS 风格桌面。自由软件，按 GNU 通用公共许可证第 3 版或更高版本授权。
+    Mindoms 是独立项目，与 Apple 和 Microsoft 无关联，未获其认可或赞助。
+
+    字体
+    Inter：Rasmus Andersson，SIL Open Font License 1.1。
+    vivo Sans：维沃移动通信有限公司，按 vivo Sans 字体许可协议使用。
+
+    许可证文件在：{ $folder }
+    选择“确定”打开这个文件夹。

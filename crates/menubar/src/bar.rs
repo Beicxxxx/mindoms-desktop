@@ -656,6 +656,7 @@ impl App {
         };
         vec![
             Entry::item(t("sys-about"), Action::Sys(Sys::About)),
+            Entry::item(t("sys-about-mindoms"), Action::Sys(Sys::AboutMindoms)),
             Entry::Separator,
             Entry::item(t("sys-settings"), Action::Sys(Sys::Settings)),
             Entry::item(t("sys-store"), Action::Sys(Sys::Store)),
@@ -879,7 +880,20 @@ impl App {
             restart: (t("confirm-restart"), t("confirm-restart-title")),
             shutdown: (t("confirm-shutdown"), t("confirm-shutdown-title")),
             logout: (t("confirm-logout"), t("confirm-logout-title")),
+            about: (t("about-title"), self.about_body()),
         }
+    }
+
+    fn about_body(&self) -> String {
+        let mut a = FluentArgs::new();
+        a.set("version", mindoms_common::VERSION);
+        a.set(
+            "folder",
+            mindoms_ui::text::bundled_font_dir()
+                .to_string_lossy()
+                .into_owned(),
+        );
+        self.l10n.format("about-body", Some(&a))
     }
 
     fn input_menu(&self) -> Vec<Entry<Action>> {

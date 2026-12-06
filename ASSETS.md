@@ -10,7 +10,7 @@ Every asset Mindoms ships or loads, with its licence. The rule: no asset whose l
 | vivo Sans (variable) | vivo Sans font licence: may be distributed with an app, not alone; no modification (no subsetting); the app must credit it and include the licence; revocable | No | Installer copies the unmodified files and the licence to `fonts\` |
 | Microsoft YaHei UI | Part of Windows | No | Used from the system as a fallback, never copied |
 
-Open item: the in-app credit for vivo Sans (licence requirement) is not started. It must be in place before any release that ships the font.
+The in-app credit is in the menu bar's system menu, About Mindoms. It names both fonts and opens the `fonts\` folder, where the installer must place each font's licence file next to the font (the vivo Sans licence requires shipping it with the app).
 
 ## Icons and glyphs
 

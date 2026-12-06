@@ -22,6 +22,22 @@ fn temp_path_for(target: &Path) -> PathBuf {
     target.with_file_name(format!(".{name}.{}.{n}.tmp", std::process::id()))
 }
 
+/// On Windows the replacing rename fails with "access denied" while another process (a
+/// settings watcher, an antivirus scanner) has the target open for a moment. Retry briefly
+/// instead of dropping the write.
+fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
+    let mut attempt = 0u64;
+    loop {
+        match fs::rename(from, to) {
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied && attempt < 20 => {
+                attempt += 1;
+                std::thread::sleep(std::time::Duration::from_millis(5 * attempt));
+            }
+            r => return r,
+        }
+    }
+}
+
 /// Atomically replace `target` with `bytes`. Creates the parent directory when missing.
 pub fn write(target: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(dir) = target.parent() {
@@ -35,7 +51,7 @@ pub fn write(target: &Path, bytes: &[u8]) -> io::Result<()> {
         f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
-        fs::rename(&tmp, target)
+        rename_with_retry(&tmp, target)
     })();
     if result.is_err() {
         // PROTECT-CHECKED: removes only the temporary file this function just created.

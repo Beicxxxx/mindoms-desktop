@@ -151,7 +151,7 @@ mod tests {
             s.dock.icon_size = 40.0 + i as f32;
             w.save(s.clone());
         }
-        for _ in 0..50 {
+        for _ in 0..250 {
             std::thread::sleep(Duration::from_millis(20));
             if load(&p).dock.icon_size == 44.0 {
                 return;

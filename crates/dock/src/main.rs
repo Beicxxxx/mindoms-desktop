@@ -7,6 +7,7 @@ mod drop;
 mod icons;
 mod input;
 mod launch;
+mod media;
 
 use std::cell::Cell;
 use std::sync::{Mutex, OnceLock};

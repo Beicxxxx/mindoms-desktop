@@ -30,6 +30,7 @@ use crate::launch::{self, PinUpdate, PinnedOrRunning};
 #[derive(Debug, Clone)]
 pub enum Act {
     Focus(u64),
+    Media(AppId, crate::media::Command),
     Open(String),
     ShowIn(String),
     Remove(AppId),
@@ -567,6 +568,39 @@ impl App {
         if !v.is_empty() {
             v.push(Entry::Separator);
         }
+        // Section 2: now playing (DK-23), at most 0.8 s of waiting.
+        if !windows.is_empty() {
+            use crate::media::Command;
+            let exe = self.exes.get(id).map(String::as_str);
+            if let Some(np) = crate::media::now_playing(id, exe) {
+                let head = if np.artist.is_empty() {
+                    np.title.clone()
+                } else {
+                    format!("{} — {}", np.title, np.artist)
+                };
+                v.push(Entry::disabled(head, Act::Nothing));
+                let toggle = if np.playing {
+                    "dock-media-pause"
+                } else {
+                    "dock-media-play"
+                };
+                let item = |key: &str, ok: bool, c: Command| Entry::Item {
+                    text: self.t(key),
+                    shortcut: None,
+                    enabled: ok,
+                    checked: false,
+                    action: Act::Media(id.clone(), c),
+                };
+                v.push(item(toggle, np.can_toggle, Command::TogglePlayPause));
+                v.push(item("dock-media-next", np.can_next, Command::Next));
+                v.push(item(
+                    "dock-media-previous",
+                    np.can_previous,
+                    Command::Previous,
+                ));
+                v.push(Entry::Separator);
+            }
+        }
         let fm = *id == AppId::FileManager;
         if fm {
             v.push(Entry::item(
@@ -746,6 +780,10 @@ impl App {
         match act {
             Act::Focus(w) => {
                 apps::bring_to_front(hwnd_from_id(w));
+            }
+            Act::Media(id, c) => {
+                let exe = self.exes.get(&id).cloned();
+                crate::media::send(id, exe, c);
             }
             Act::Open(p) => launch::open(p),
             Act::ShowIn(p) => launch::show_in_folder(p),

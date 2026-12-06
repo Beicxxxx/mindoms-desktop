@@ -143,3 +143,7 @@ sound-mute = 静音
 sound-settings = 声音设置…
 bluetooth = 蓝牙
 bluetooth-settings = 蓝牙设置…
+dock-media-play = 播放
+dock-media-pause = 暂停
+dock-media-next = 下一首
+dock-media-previous = 上一首

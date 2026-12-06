@@ -1,4 +1,4 @@
-//! The menu bar windows, one per monitor (MB-01 to MB-03, MB-16, MB-24, MB-40, MB-41).
+//! The menu bar window on the primary monitor (MB-01 to MB-03, MB-16, MB-24, MB-40, MB-41).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -34,8 +34,9 @@ use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardLayout, GetKeyboardLayoutList, HKL};
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, GetForegroundWindow, GetWindowThreadProcessId, PostMessageW, SetWindowPos,
-    ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE,
-    WM_DPICHANGED, WM_INPUTLANGCHANGEREQUEST, WM_LBUTTONDOWN, WM_MOUSEACTIVATE, WM_RBUTTONDOWN,
+    ShowWindow, HWND_TOPMOST, MONITORINFOF_PRIMARY, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE,
+    SW_SHOWNOACTIVATE, WM_DPICHANGED, WM_INPUTLANGCHANGEREQUEST, WM_LBUTTONDOWN, WM_MOUSEACTIVATE,
+    WM_RBUTTONDOWN,
 };
 
 use crate::actions::{self, Action, ConfirmTexts, Sys};
@@ -124,7 +125,9 @@ unsafe extern "system" fn mon_cb(
     let mut info = MONITORINFOEXW::default();
     info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
     // SAFETY: cbSize announces the extended struct.
-    if unsafe { GetMonitorInfoW(m, &mut info.monitorInfo as *mut MONITORINFO) }.as_bool() {
+    if unsafe { GetMonitorInfoW(m, &mut info.monitorInfo as *mut MONITORINFO) }.as_bool()
+        && info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0
+    {
         let (mut dx, mut dy) = (96, 96);
         // SAFETY: valid out pointers.
         let _ = unsafe { GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dx, &mut dy) };
@@ -138,6 +141,7 @@ unsafe extern "system" fn mon_cb(
     windows::core::BOOL(1)
 }
 
+/// M1 decision 4: the menu bar lives on the primary monitor only.
 fn monitors() -> Vec<MonitorInfo> {
     let mut v: Vec<MonitorInfo> = Vec::new();
     // SAFETY: callback only touches `v`.

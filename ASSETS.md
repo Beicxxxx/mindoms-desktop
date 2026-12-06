@@ -10,7 +10,15 @@ Every asset Mindoms ships or loads, with its licence. The rule: no asset whose l
 | vivo Sans (variable) | vivo Sans font licence: may be distributed with an app, not alone; no modification (no subsetting); the app must credit it and include the licence; revocable | No | Installer copies the unmodified files and the licence to `fonts\` |
 | Microsoft YaHei UI | Part of Windows | No | Used from the system as a fallback, never copied |
 
-The in-app credit is in the menu bar's system menu, About Mindoms. It names both fonts and opens the `fonts\` folder, where the installer must place each font's licence file next to the font (the vivo Sans licence requires shipping it with the app).
+The in-app credit is in the menu bar's system menu, About Mindoms. It names both fonts and opens the `fonts\` folder. The installer puts each font's licence in `fonts\licenses\<font>\` (the vivo Sans licence requires shipping it with the app) and the SHA-256 of every font file in `fonts\SHA256SUMS.txt`.
+
+Packaging (`ci/fetch-fonts.ps1`, CI job "Installer"): Inter is pinned to release 4.1 and checked against its SHA-256. vivo Sans has no stable official download link, so its archive URL and SHA-256 come from the repository variables `VIVO_SANS_URL` and `VIVO_SANS_SHA256`. Set them only after downloading the official archive and reading its licence. Font files are copied unchanged. Release builds (tags `v*`, manual runs) fail when vivo Sans is missing; other builds warn and fall back to Microsoft YaHei.
+
+## Build tools in the installer
+
+| Tool | Licence | Note |
+|---|---|---|
+| Inno Setup | Inno Setup License (free, allows commercial and open-source use) | Builds `Mindoms-<version>-x64-setup.exe`; its setup stub runs only during install |
 
 ## Icons and glyphs
 

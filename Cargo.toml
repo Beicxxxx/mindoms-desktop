@@ -8,6 +8,7 @@ members = [
     "crates/ui",
     "crates/i18n",
     "crates/common",
+    "crates/core",
 ]
 
 [workspace.package]
@@ -20,9 +21,13 @@ publish = false
 
 [workspace.dependencies]
 mindoms-common = { path = "crates/common" }
+mindoms-core = { path = "crates/core" }
 mindoms-i18n = { path = "crates/i18n" }
 
 fluent-bundle = "0.16"
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
+toml = "1"
 icu_locale_core = { version = "2.4", features = ["alloc"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

@@ -42,6 +42,7 @@ pub enum Act {
     OpenTrash,
     EmptyTrash,
     Autohide(AutoHide),
+    Magnify(bool),
     Position(DockPosition),
     Color(DockColor),
     Settings,
@@ -224,6 +225,13 @@ impl App {
                 }
             }
         }
+        if let Some(geo) = self.geo.as_ref() {
+            let (along, _) = geo.local(p);
+            let was = self.pointer_along.replace(along);
+            if self.settings.dock.magnification && was != Some(along) {
+                self.animate_start();
+            }
+        }
         let k = self.key_under(p).filter(|k| *k != Key::Separator);
         if k != self.hover {
             self.hover = k;
@@ -232,6 +240,17 @@ impl App {
     }
 
     pub fn mouse_leave(&mut self) {
+        let mut c = POINT::default();
+        // SAFETY: out pointer.
+        let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut c) };
+        if self.over_dock(Point::new(c.x, c.y)) {
+            // Moved between the background and the magnified zone.
+            return;
+        }
+        self.pointer_along = None;
+        if self.settings.dock.magnification {
+            self.animate_start();
+        }
         if self.drag.is_none() && self.hover.take().is_some() {
             self.redraw();
         }
@@ -688,6 +707,11 @@ impl App {
                     AutoHide::Smart
                 }),
             ),
+            check(
+                self.t("dock-magnify"),
+                d.magnification,
+                Act::Magnify(!d.magnification),
+            ),
             Entry::Separator,
             Entry::Submenu {
                 text: self.t("dock-position"),
@@ -782,6 +806,7 @@ impl App {
                 };
                 self.set("dock.autohide", v);
             }
+            Act::Magnify(on) => self.set("dock.magnification", if on { "true" } else { "false" }),
             Act::Position(p) => {
                 let v = match p {
                     DockPosition::Bottom => "\"bottom\"",

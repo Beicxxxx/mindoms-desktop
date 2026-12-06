@@ -103,6 +103,7 @@ dock-trash-confirm-title = 确定要永久删除废纸篓里的项目吗？
 dock-trash-confirm-body = 此操作无法撤销。
 dock-autohide = 自动隐藏
 dock-smart-hide = 窗口靠近时隐藏
+dock-magnify = 放大
 dock-position = 在屏幕上的位置
 dock-position-left = 左侧
 dock-position-bottom = 底部

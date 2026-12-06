@@ -23,7 +23,7 @@ use mindoms_core::apps::pinned::PinnedList;
 use mindoms_core::dock::autohide::{AutoHideState, HideInputs};
 use mindoms_core::dock::bounce::{AttentionLimiter, Bounce, LaunchBounce};
 use mindoms_core::dock::layout::{self as dl, DockMetrics};
-use mindoms_core::dock::magnify::Smoother;
+use mindoms_core::dock::magnify::{self, Smoother};
 use mindoms_core::dock::smart_hide::{self, Candidate, Foreground, LAUNCH_FOCUS_GRACE_MS};
 use mindoms_core::dock::{item_order, DockItem};
 use mindoms_core::geometry::{pt_to_px, px_to_pt, Edge, Point, Rect};
@@ -62,6 +62,36 @@ use crate::STEM;
 pub const BG_CLASS: &str = "Mindoms.Dock.Background";
 pub const THUMB_CLASS: &str = "Mindoms.Dock.Thumbnails";
 pub const ICON_CLASS: &str = "Mindoms.Dock.Icons";
+pub const ZONE_CLASS: &str = "Mindoms.Dock.Input";
+
+/// A layered window at alpha 1/255: invisible, but it takes mouse input over its whole area.
+fn create_zone_window() -> Result<HWND> {
+    use mindoms_common::win::WideString;
+    use windows::Win32::Foundation::COLORREF;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, SetLayeredWindowAttributes, LWA_ALPHA, WS_EX_TOPMOST, WS_POPUP,
+    };
+    let name = WideString::new(ZONE_CLASS);
+    // SAFETY: registered class; strings outlive the call.
+    unsafe {
+        let h = CreateWindowExW(
+            WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+            name.as_pcwstr(),
+            name.as_pcwstr(),
+            WS_POPUP,
+            0,
+            0,
+            1,
+            1,
+            None,
+            None,
+            Some(mindoms_common::msgloop::instance()),
+            None,
+        )?;
+        SetLayeredWindowAttributes(h, COLORREF(0), 1, LWA_ALPHA)?;
+        Ok(h)
+    }
+}
 
 pub const TIMER_FRAME: usize = 10;
 pub const TIMER_POLL: usize = 11;
@@ -214,6 +244,8 @@ pub struct Geo {
     pub bg: Rect,
     /// Icon and thumbnail windows (screen).
     pub win: Rect,
+    /// Magnification factor of each slot (DK-12); all 1 when off.
+    pub scales: Vec<f32>,
 }
 
 impl Geo {
@@ -253,6 +285,11 @@ impl Geo {
 
 pub struct Wins {
     pub bg: HWND,
+    /// Nearly invisible input window over the magnified area (DK-02): shown only while the
+    /// pointer is over a magnifying Dock, so magnified icons above the background still
+    /// take clicks.
+    pub zone: HWND,
+    zone_rect: Option<Rect>,
     pub thumb: HWND,
     pub icon: HWND,
     bg_layer: Layer,
@@ -325,6 +362,10 @@ pub struct App {
     controller: HWND,
     tick_count: u64,
     last_model: Option<(Vec<Key>, Vec<bool>)>,
+    /// Magnification amount 0–1, smoothed (DK-12).
+    pub mag: Smoother,
+    /// Pointer position along the axis (icon-window pixels) while over the Dock.
+    pub pointer_along: Option<f32>,
 }
 
 thread_local! {
@@ -394,6 +435,8 @@ pub fn start(l10n: Localizer, controller: HWND, icon_msg: u32) -> Result<()> {
         controller,
         tick_count: 0,
         last_model: None,
+        mag: Smoother::new(0.0, tokens::MOTION_DOCK_MAGNIFY.value / 1000.0),
+        pointer_along: None,
     };
     APP.with(|a| *a.borrow_mut() = Some(app));
     with(|a| -> Result<()> {
@@ -449,6 +492,7 @@ impl App {
         let bg = window::create_shell_window(BG_CLASS, 0, 0, 1, 1)?;
         let thumb = window::create_shell_window(THUMB_CLASS, 0, 0, 1, 1)?;
         let icon = window::create_shell_window(ICON_CLASS, 0, 0, 1, 1)?;
+        let zone = create_zone_window()?;
         window::make_click_through(thumb);
         window::make_click_through(icon);
         let bg_layer = Layer::new(&self.g, bg)?;
@@ -456,8 +500,11 @@ impl App {
         let layer = Layer::new(&self.g, icon)?;
         layer.set_glass(&self.g, None, 0.0)?;
         crate::drop::register(bg);
+        crate::drop::register(zone);
         self.wins = Some(Wins {
             bg,
+            zone,
+            zone_rect: None,
             thumb,
             icon,
             bg_layer,
@@ -871,6 +918,13 @@ impl App {
         moving |= !self.bounces.is_empty();
         moving |= self.drag.is_some() || self.resize.is_some();
 
+        let want_mag = self.settings.dock.magnification
+            && self.pointer_along.is_some()
+            && self.drag.is_none()
+            && self.resize.is_none()
+            && !self.menu_open;
+        moving |= self.mag.step(if want_mag { 1.0 } else { 0.0 }, dt);
+
         let hiding = self.update_autohide(dt * 1000.0);
         moving |= hiding;
 
@@ -998,28 +1052,69 @@ impl App {
         let icon = icon_pt * scale;
         let pad = icon * m.padding_ratio;
         let gap = d.spacing * scale;
-        // Length from the animated slot widths (DK-13).
-        let mut len = 2.0 * pad;
-        for (i, s) in self.slots.iter().enumerate() {
-            len += s.present * Self::slot_width(&s.key, icon, &m);
-            if i > 0 {
-                len += s.present * gap;
-            }
-        }
         let thickness_pt = dl::thickness(icon_pt, &m);
-        let bg = dl::background_rect(
-            mon.rect,
-            menubar_bottom,
-            d.position,
-            px_to_pt(len.round() as i32, dpi),
-            thickness_pt,
-            d.effective_edge_offset(),
-            dpi,
-        );
+        let bg_for = |scales: &[f32]| {
+            // Length from the animated slot widths (DK-13) and magnification (DK-12).
+            let mut len = 2.0 * pad;
+            for (i, s) in self.slots.iter().enumerate() {
+                len += s.present * Self::slot_width(&s.key, icon, &m) * scales[i];
+                if i > 0 {
+                    len += s.present * gap;
+                }
+            }
+            dl::background_rect(
+                mon.rect,
+                menubar_bottom,
+                d.position,
+                px_to_pt(len.round() as i32, dpi),
+                thickness_pt,
+                d.effective_edge_offset(),
+                dpi,
+            )
+        };
+        let ones = vec![1.0; self.slots.len()];
+        let base = bg_for(&ones);
+        let magnified_px = d.magnified_size.max(icon_pt) * scale;
+        let scales = match self.pointer_along {
+            Some(p) if self.mag.value > 0.001 && magnified_px > icon => {
+                // Distances use the unmagnified layout, so the icon under the pointer does
+                // not move away from it as its neighbours grow.
+                let base_geo_start = match d.position {
+                    DockPosition::Bottom => (base.left - mon.rect.left) as f32,
+                    _ => (base.top - mon.rect.top) as f32,
+                };
+                let centres = centres_for(&self.slots, base_geo_start + pad, icon, gap, &ones);
+                let pitch = icon + gap;
+                let radius = tokens::DOCK_MAGNIFY_RADIUS.value;
+                let max = magnified_px / icon;
+                centres
+                    .iter()
+                    .zip(&self.slots)
+                    .map(|(c, s)| {
+                        if s.key == Key::Separator {
+                            return 1.0;
+                        }
+                        let k = magnify::scale_at((p - c) / pitch, radius, max);
+                        1.0 + (k - 1.0) * self.mag.value
+                    })
+                    .collect()
+            }
+            _ => ones.clone(),
+        };
+        let bg = if scales == ones {
+            base
+        } else {
+            bg_for(&scales)
+        };
+        let head_icon = if d.magnification {
+            (icon * 1.5).max(magnified_px * 1.08)
+        } else {
+            icon * 1.5
+        };
         let label_room = pt_to_px(tokens::DOCK_LABEL_MAX_WIDTH.value + 24.0, dpi);
         let win = match d.position {
             DockPosition::Bottom => {
-                let head = (icon * 1.5) as i32 + pt_to_px(44.0, dpi);
+                let head = head_icon as i32 + pt_to_px(44.0, dpi);
                 Rect::new(
                     mon.rect.left,
                     bg.top - head,
@@ -1030,11 +1125,11 @@ impl App {
             DockPosition::Left => Rect::new(
                 mon.rect.left,
                 mon.rect.top,
-                bg.right + (icon * 1.4) as i32 + label_room,
+                bg.right + head_icon as i32 + label_room,
                 mon.rect.bottom,
             ),
             DockPosition::Right => Rect::new(
-                bg.left - (icon * 1.4) as i32 - label_room,
+                bg.left - head_icon as i32 - label_room,
                 mon.rect.top,
                 mon.rect.right,
                 mon.rect.bottom,
@@ -1051,24 +1146,14 @@ impl App {
             gap,
             bg,
             win,
+            scales,
         })
     }
 
     /// Target centres of the slots along the axis (icon-window pixels).
     fn target_centres(&self, geo: &Geo) -> Vec<f32> {
-        let m = metrics();
         let (start, _) = geo.local(Point::new(geo.bg.left, geo.bg.top));
-        let mut cur = start + geo.pad;
-        let mut out = Vec::with_capacity(self.slots.len());
-        for (i, s) in self.slots.iter().enumerate() {
-            if i > 0 {
-                cur += s.present * geo.gap;
-            }
-            let w = s.present * Self::slot_width(&s.key, geo.icon, &m);
-            out.push(cur + w / 2.0);
-            cur += w;
-        }
-        out
+        centres_for(&self.slots, start + geo.pad, geo.icon, geo.gap, &geo.scales)
     }
 
     /// Move slot positions toward their targets. Returns whether any still moves.
@@ -1078,8 +1163,11 @@ impl App {
         };
         let targets = self.target_centres(&geo);
         let mut moving = false;
+        // While magnifying, slots follow the pointer at once (DK-12b: no lag, no jumps).
+        let snap = self.mag.value > 0.001;
         for (s, t) in self.slots.iter_mut().zip(targets) {
             match &mut s.pos {
+                Some(p) if snap => p.value = t,
                 Some(p) => moving |= p.step(t, dt),
                 None => s.pos = Some(Smoother::new(t, 0.25)),
             }
@@ -1101,7 +1189,60 @@ impl App {
         self.reserve(&geo);
         self.geo = Some(geo);
         self.place_windows();
+        self.place_zone();
         self.redraw();
+    }
+
+    /// The magnified area as screen coordinates, while magnification may be active.
+    pub fn zone_rect(&self) -> Option<Rect> {
+        let geo = self.geo.as_ref()?;
+        if !self.settings.dock.magnification || self.pointer_along.is_none() || !self.shown() {
+            return None;
+        }
+        let (dx, dy) = self.hide_offset(geo);
+        let bg = geo.bg.offset(dx, dy);
+        let extra = (self.settings.dock.magnified_size.max(geo.icon_pt) * geo.dpi as f32 / 96.0
+            - geo.icon)
+            .max(0.0) as i32;
+        Some(match geo.position {
+            DockPosition::Bottom => Rect::new(bg.left, bg.top - extra, bg.right, bg.bottom),
+            DockPosition::Left => Rect::new(bg.left, bg.top, bg.right + extra, bg.bottom),
+            DockPosition::Right => Rect::new(bg.left - extra, bg.top, bg.right, bg.bottom),
+        })
+    }
+
+    fn place_zone(&mut self) {
+        let want = self.zone_rect();
+        let Some(w) = self.wins.as_mut() else { return };
+        if w.zone_rect == want {
+            return;
+        }
+        // SAFETY: our own window.
+        unsafe {
+            match want {
+                Some(r) => {
+                    let _ = windows::Win32::UI::WindowsAndMessaging::SetWindowPos(
+                        w.zone,
+                        Some(HWND_TOPMOST),
+                        r.left,
+                        r.top,
+                        r.width(),
+                        r.height(),
+                        SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    );
+                }
+                None => {
+                    let _ = ShowWindow(w.zone, SW_HIDE);
+                }
+            }
+        }
+        w.zone_rect = want;
+    }
+
+    /// Whether a screen point is over the Dock's input area (background or magnified zone).
+    pub fn over_dock(&self, p: Point) -> bool {
+        let Some(w) = &self.wins else { return false };
+        w.placed.is_some_and(|(bg, _)| bg.contains(p)) || w.zone_rect.is_some_and(|z| z.contains(p))
     }
 
     fn reserve(&mut self, geo: &Geo) {
@@ -1309,7 +1450,7 @@ impl App {
         let geo = self.geo.as_ref()?;
         let s = self.slots.get(i)?;
         let c = s.pos.as_ref()?.value;
-        let size = geo.icon * s.present;
+        let size = geo.icon * s.present * geo.scales.get(i).copied().unwrap_or(1.0);
         let lift = self.bounce(&s.key) * geo.icon;
         let (bl, bt) = (
             (geo.bg.left - geo.win.left) as f32,
@@ -1334,11 +1475,12 @@ impl App {
     pub fn slot_at(&self, along: f32) -> Option<usize> {
         let geo = self.geo.as_ref()?;
         let m = metrics();
-        self.slots.iter().position(|s| {
+        self.slots.iter().enumerate().position(|(i, s)| {
             let Some(c) = s.pos.as_ref().map(|p| p.value) else {
                 return false;
             };
-            let half = (s.present * Self::slot_width(&s.key, geo.icon, &m) + geo.gap) / 2.0;
+            let k = geo.scales.get(i).copied().unwrap_or(1.0);
+            let half = (s.present * Self::slot_width(&s.key, geo.icon, &m) * k + geo.gap) / 2.0;
             s.target > 0.0 && along >= c - half && along < c + half
         })
     }
@@ -1349,7 +1491,12 @@ impl App {
             return;
         }
         let scale = geo.dpi as f32 / 96.0;
-        let icon_px = geo.icon.round() as i32;
+        // Load icons at the largest size they are drawn at, so magnified icons stay sharp.
+        let icon_px = if self.settings.dock.magnification {
+            (self.settings.dock.magnified_size.max(geo.icon_pt) * scale).round() as i32
+        } else {
+            geo.icon.round() as i32
+        };
         // Collect what to draw first (icons need `&mut self`).
         struct Item {
             key: Key,
@@ -1618,6 +1765,23 @@ impl App {
     pub fn controller(&self) -> HWND {
         self.controller
     }
+}
+
+/// Slot centres along the axis from `start`, with per-slot scales.
+fn centres_for(slots: &[Slot], start: f32, icon: f32, gap: f32, scales: &[f32]) -> Vec<f32> {
+    let m = metrics();
+    let mut cur = start;
+    let mut out = Vec::with_capacity(slots.len());
+    for (i, s) in slots.iter().enumerate() {
+        if i > 0 {
+            cur += s.present * gap;
+        }
+        let w =
+            s.present * App::slot_width(&s.key, icon, &m) * scales.get(i).copied().unwrap_or(1.0);
+        out.push(cur + w / 2.0);
+        cur += w;
+    }
+    out
 }
 
 /// The launcher entry's own glyph: a tile with a 3 × 3 grid of rounded squares.

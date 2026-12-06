@@ -103,6 +103,7 @@ dock-trash-confirm-title = Are you sure you want to permanently erase the items 
 dock-trash-confirm-body = You can’t undo this action.
 dock-autohide = Automatically Hide
 dock-smart-hide = Hide When Windows Overlap
+dock-magnify = Magnification
 dock-position = Position on Screen
 dock-position-left = Left
 dock-position-bottom = Bottom

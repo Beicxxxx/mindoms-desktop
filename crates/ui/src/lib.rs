@@ -9,6 +9,7 @@ pub mod glass;
 pub mod icon;
 pub mod layer;
 pub mod paint;
+pub mod popup;
 pub mod text;
 pub mod theme;
 pub mod window;

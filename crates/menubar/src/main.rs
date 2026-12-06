@@ -5,7 +5,6 @@
 mod actions;
 mod appmenu;
 mod bar;
-mod popup;
 mod status;
 mod tray_host;
 
@@ -173,7 +172,7 @@ fn main() {
         1000,
     );
 
-    if let Err(e) = popup::init(beat) {
+    if let Err(e) = mindoms_ui::popup::init(beat) {
         tracing::error!("cannot create menu host: {e}");
     }
     if let Err(e) = bar::start(l10n) {

@@ -40,10 +40,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::actions::{self, Action, ConfirmTexts, Sys};
 use crate::appmenu::{self, ForegroundApp, GenericTitle, MenuSource};
-use crate::popup::{self, Entry};
 use crate::status::{self, Status};
 use crate::tray_host;
 use crate::STEM;
+use mindoms_ui::popup::{self, Align, Entry};
 
 const BAR_CLASS: &str = "Mindoms.MenuBar.Bar";
 /// Icon bitmap cache limit (MB-24).
@@ -1019,7 +1019,14 @@ fn on_click(h: HWND, x: i32, right: bool) {
         Hit::Overflow(sx) => {
             let r = window_rect(h);
             if let Some(entries) = with(|a| a.overflow_menu()) {
-                let out = popup::track(&entries, r.left + sx, r.bottom, |_| None, false);
+                let out = popup::track(
+                    &entries,
+                    r.left + sx,
+                    r.bottom,
+                    Align::TopLeft,
+                    |_| None,
+                    false,
+                );
                 if let Some(Action::TrayOpen(k)) = &out.chosen {
                     tray_host::click(*k, true, r.left + sx, r.bottom);
                 } else if let Some(Action::TrayToggle { exe, id }) = &out.chosen {
@@ -1047,7 +1054,14 @@ fn on_click(h: HWND, x: i32, right: bool) {
                     };
                     // SAFETY: no arguments.
                     let fg = unsafe { GetForegroundWindow() };
-                    let out = popup::track(&entries, r.left + cx, r.bottom, |_| None, true);
+                    let out = popup::track(
+                        &entries,
+                        r.left + cx,
+                        r.bottom,
+                        Align::TopLeft,
+                        |_| None,
+                        true,
+                    );
                     match out.chosen {
                         Some(Action::Keys(u64::MAX, k)) => {
                             let hkl = layout_for(k.vk);
@@ -1075,7 +1089,14 @@ fn on_click(h: HWND, x: i32, right: bool) {
                     if entries.is_empty() {
                         return;
                     }
-                    let out = popup::track(&entries, r.left + cx, r.bottom, |_| None, true);
+                    let out = popup::track(
+                        &entries,
+                        r.left + cx,
+                        r.bottom,
+                        Align::TopLeft,
+                        |_| None,
+                        true,
+                    );
                     match out.chosen {
                         Some(Action::Sys(Sys::Settings)) if matches!(s, Status::Battery { .. }) => {
                             actions::shell_open("ms-settings:batterysaver")
@@ -1152,7 +1173,7 @@ fn open_menus(bi: usize, mut i: usize) {
                 .position(|&(x, w)| p.x >= x && p.x < x + w)
                 .filter(|&j| j != current)
         };
-        let out = popup::track(&entries, sx, r.bottom, probe, true);
+        let out = popup::track(&entries, sx, r.bottom, Align::TopLeft, probe, true);
         with(|a| {
             a.tracker.on_closed(now_ms());
             a.open_slot = None;

@@ -1,4 +1,4 @@
-//! Pop-up menus shown from the menu bar (MB-16, COM-20).
+//! Pop-up menus shown from the menu bar and the Dock (MB-16, DK-27, COM-20).
 //!
 //! M1 uses the system's pop-up menus. A pop-up needs a foreground owner window, or clicking
 //! outside will not close it; that owner is shown only while a menu is open and hidden right
@@ -15,11 +15,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetForegroundWindow, KillTimer, PostMessageW, SetForegroundWindow, SetLayeredWindowAttributes,
     SetTimer, SetWindowPos, ShowWindow, TrackPopupMenuEx, HMENU, HWND_TOPMOST, LWA_ALPHA,
     MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, SWP_NOACTIVATE, SWP_SHOWWINDOW,
-    SW_HIDE, TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_TOPALIGN, WM_ENTERIDLE, WM_NULL,
-    WM_TIMER, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP,
+    SW_HIDE, TPM_BOTTOMALIGN, TPM_CENTERALIGN, TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTALIGN,
+    TPM_RIGHTBUTTON, TPM_TOPALIGN, TPM_VCENTERALIGN, WM_ENTERIDLE, WM_NULL, WM_TIMER,
+    WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
-const HOST_CLASS: &str = "Mindoms.MenuBar.MenuHost";
+/// Menu host class; each process registers its own copy.
+const HOST_CLASS: &str = "Mindoms.MenuHost";
 const TIMER_BEAT: usize = 1;
 
 /// One entry of a pop-up menu. `A` is the caller's action type.
@@ -60,6 +62,19 @@ impl<A> Entry<A> {
             action,
         }
     }
+}
+
+/// Where the menu sits relative to the anchor point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Align {
+    /// Top-left corner at the point (menu bar menus).
+    TopLeft,
+    /// Bottom edge at the point, centred horizontally (Dock at the bottom, DK-27).
+    BottomCenter,
+    /// Left edge at the point, centred vertically (Dock on the left).
+    LeftMiddle,
+    /// Right edge at the point, centred vertically (Dock on the right).
+    RightMiddle,
 }
 
 /// Result of [`track`].
@@ -195,6 +210,7 @@ pub fn track<A: Clone>(
     entries: &[Entry<A>],
     x: i32,
     y: i32,
+    align: Align,
     probe: impl Fn(POINT) -> Option<usize> + 'static,
     restore_foreground: bool,
 ) -> Outcome<A> {
@@ -227,9 +243,15 @@ pub fn track<A: Clone>(
         );
         let _ = SetForegroundWindow(host);
         SetTimer(Some(host), TIMER_BEAT, 500, None);
+        let placement = match align {
+            Align::TopLeft => TPM_LEFTALIGN | TPM_TOPALIGN,
+            Align::BottomCenter => TPM_CENTERALIGN | TPM_BOTTOMALIGN,
+            Align::LeftMiddle => TPM_LEFTALIGN | TPM_VCENTERALIGN,
+            Align::RightMiddle => TPM_RIGHTALIGN | TPM_VCENTERALIGN,
+        };
         let cmd = TrackPopupMenuEx(
             menu,
-            (TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON).0,
+            (TPM_RETURNCMD | TPM_RIGHTBUTTON | placement).0,
             x,
             y,
             host,

@@ -602,6 +602,18 @@ impl App {
             }
         }
         let fm = *id == AppId::FileManager;
+        // Section 3: recent documents from the app's Jump List (DK-23).
+        if !fm {
+            let exe = self.exes.get(id).map(String::as_str);
+            let recent = crate::recent::recent(id, exe);
+            if !recent.is_empty() {
+                v.push(Entry::disabled(self.t("dock-recent"), Act::Nothing));
+                for r in recent {
+                    v.push(Entry::item(r.name, Act::Open(r.path)));
+                }
+                v.push(Entry::Separator);
+            }
+        }
         if fm {
             v.push(Entry::item(
                 self.t("dock-new-window"),

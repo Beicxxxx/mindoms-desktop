@@ -143,6 +143,7 @@ sound-mute = Mute
 sound-settings = Sound Settings…
 bluetooth = Bluetooth
 bluetooth-settings = Bluetooth Settings…
+dock-recent = Recent
 dock-media-play = Play
 dock-media-pause = Pause
 dock-media-next = Next

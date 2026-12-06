@@ -4,15 +4,15 @@
 use windows::core::{Interface, Result};
 use windows::Foundation::Size;
 use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
-use windows::UI::Composition::{
-    CompositionDrawingSurface, ContainerVisual, Desktop::DesktopWindowTarget, SpriteVisual,
-};
 use windows::Win32::Foundation::{HWND, POINT, SIZE};
 use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
 use windows::Win32::Graphics::Direct2D::ID2D1DeviceContext;
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
 use windows::Win32::System::WinRT::Composition::{
     ICompositionDrawingSurfaceInterop, ICompositorDesktopInterop,
+};
+use windows::UI::Composition::{
+    CompositionDrawingSurface, ContainerVisual, Desktop::DesktopWindowTarget, SpriteVisual,
 };
 use windows_numerics::{Vector2, Vector3};
 
@@ -81,7 +81,12 @@ impl Layer {
     }
 
     /// Set or clear the glass background, with an optional corner radius (pixels).
-    pub fn set_glass(&self, g: &Graphics, params: Option<GlassParams>, radius_px: f32) -> Result<()> {
+    pub fn set_glass(
+        &self,
+        g: &Graphics,
+        params: Option<GlassParams>,
+        radius_px: f32,
+    ) -> Result<()> {
         match params {
             Some(p) => {
                 self.glass.SetBrush(&glass::brush(&g.compositor, p)?)?;

@@ -4,8 +4,9 @@ use mindoms_core::tokens::Rgb;
 use windows::core::Result;
 use windows::Win32::Graphics::Direct2D::Common::{D2D1_COLOR_F, D2D_RECT_F};
 use windows::Win32::Graphics::Direct2D::{
-    ID2D1Bitmap, ID2D1DeviceContext, ID2D1SolidColorBrush, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
-    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_ROUNDED_RECT,
+    ID2D1Bitmap, ID2D1DeviceContext, ID2D1SolidColorBrush,
+    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+    D2D1_ROUNDED_RECT,
 };
 use windows::Win32::Graphics::DirectWrite::IDWriteTextLayout;
 use windows_numerics::Vector2;
@@ -25,7 +26,12 @@ impl Color {
     }
 
     pub fn from_rgb(c: Rgb, a: f32) -> Self {
-        Self::rgba(c.0 as f32 / 255.0, c.1 as f32 / 255.0, c.2 as f32 / 255.0, a)
+        Self::rgba(
+            c.0 as f32 / 255.0,
+            c.1 as f32 / 255.0,
+            c.2 as f32 / 255.0,
+            a,
+        )
     }
 
     pub fn with_alpha(self, a: f32) -> Self {
@@ -94,7 +100,13 @@ pub fn fill_rounded(ctx: &ID2D1DeviceContext, r: RectF, radius: f32, c: Color) -
     Ok(())
 }
 
-pub fn stroke_rounded(ctx: &ID2D1DeviceContext, r: RectF, radius: f32, width: f32, c: Color) -> Result<()> {
+pub fn stroke_rounded(
+    ctx: &ID2D1DeviceContext,
+    r: RectF,
+    radius: f32,
+    width: f32,
+    c: Color,
+) -> Result<()> {
     let b = brush(ctx, c)?;
     let half = width / 2.0;
     let rr = D2D1_ROUNDED_RECT {
@@ -107,7 +119,13 @@ pub fn stroke_rounded(ctx: &ID2D1DeviceContext, r: RectF, radius: f32, width: f3
     Ok(())
 }
 
-pub fn fill_circle(ctx: &ID2D1DeviceContext, cx: f32, cy: f32, radius: f32, c: Color) -> Result<()> {
+pub fn fill_circle(
+    ctx: &ID2D1DeviceContext,
+    cx: f32,
+    cy: f32,
+    radius: f32,
+    c: Color,
+) -> Result<()> {
     let b = brush(ctx, c)?;
     let e = windows::Win32::Graphics::Direct2D::D2D1_ELLIPSE {
         point: Vector2 { x: cx, y: cy },
@@ -119,7 +137,15 @@ pub fn fill_circle(ctx: &ID2D1DeviceContext, cx: f32, cy: f32, radius: f32, c: C
     Ok(())
 }
 
-pub fn line(ctx: &ID2D1DeviceContext, x0: f32, y0: f32, x1: f32, y1: f32, width: f32, c: Color) -> Result<()> {
+pub fn line(
+    ctx: &ID2D1DeviceContext,
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    width: f32,
+    c: Color,
+) -> Result<()> {
     let b = brush(ctx, c)?;
     // SAFETY: valid brush.
     unsafe {
@@ -135,7 +161,13 @@ pub fn line(ctx: &ID2D1DeviceContext, x0: f32, y0: f32, x1: f32, y1: f32, width:
 }
 
 /// Draw a laid-out text with its top-left at `(x, y)`.
-pub fn text(ctx: &ID2D1DeviceContext, layout: &IDWriteTextLayout, x: f32, y: f32, c: Color) -> Result<()> {
+pub fn text(
+    ctx: &ID2D1DeviceContext,
+    layout: &IDWriteTextLayout,
+    x: f32,
+    y: f32,
+    c: Color,
+) -> Result<()> {
     let b = brush(ctx, c)?;
     // SAFETY: valid layout and brush.
     unsafe {

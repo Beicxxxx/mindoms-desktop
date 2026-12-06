@@ -6,6 +6,7 @@
 #[cfg(not(windows))]
 compile_error!("Mindoms targets Windows only (x86_64-pc-windows-msvc).");
 
+pub mod apps;
 pub mod crash;
 pub mod heartbeat;
 pub mod ipc;

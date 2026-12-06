@@ -540,3 +540,89 @@ mod tests {
         assert_eq!(IconKey::WindowUid(9, 3).pref_id(), "uid:3");
     }
 }
+
+/// Monochrome mask for a tray icon (MB-24). `on_black` and `on_white` are the icon drawn on a
+/// black and on a white background, 4 bytes per pixel (B, G, R, X). Returns one alpha byte per
+/// pixel: the shape's coverage, and, when the icon has light and dark detail inside, its
+/// brightness mapped to alpha (darker = stronger) so the pattern survives; otherwise only the
+/// outline is kept.
+pub fn mono_mask(on_black: &[u8], on_white: &[u8]) -> Vec<u8> {
+    let n = on_black.len().min(on_white.len()) / 4;
+    let mut alpha = Vec::with_capacity(n);
+    let mut lum = Vec::with_capacity(n);
+    for i in 0..n {
+        let b = &on_black[i * 4..i * 4 + 3];
+        let w = &on_white[i * 4..i * 4 + 3];
+        // Coverage from the difference between the two backgrounds, averaged over channels.
+        let diff: f32 = (0..3)
+            .map(|c| (w[c] as f32 - b[c] as f32).max(0.0))
+            .sum::<f32>()
+            / 3.0;
+        let a = (1.0 - diff / 255.0).clamp(0.0, 1.0);
+        // Un-premultiplied colour, from the drawing on black.
+        let l = if a > 0.0 {
+            let r = b[2] as f32 / a;
+            let g = b[1] as f32 / a;
+            let bl = b[0] as f32 / a;
+            ((0.2126 * r + 0.7152 * g + 0.0722 * bl) / 255.0).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        alpha.push(a);
+        lum.push(l);
+    }
+    let solid: Vec<f32> = (0..n).filter(|&i| alpha[i] > 0.5).map(|i| lum[i]).collect();
+    let (lo, hi) = solid
+        .iter()
+        .fold((1.0f32, 0.0f32), |(lo, hi), &l| (lo.min(l), hi.max(l)));
+    let detail = !solid.is_empty() && hi - lo > 0.35;
+    (0..n)
+        .map(|i| {
+            let a = alpha[i];
+            let v = if detail {
+                let t = ((lum[i] - lo) / (hi - lo)).clamp(0.0, 1.0);
+                a * (0.35 + 0.65 * (1.0 - t))
+            } else {
+                a
+            };
+            (v * 255.0).round() as u8
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod mono_tests {
+    use super::mono_mask;
+
+    fn px(v: u8) -> [u8; 4] {
+        [v, v, v, 0]
+    }
+
+    #[test]
+    fn transparent_and_opaque() {
+        // Pixel 0 transparent (black on black, white on white); pixel 1 opaque mid-grey.
+        let black: Vec<u8> = [px(0), px(128)].concat();
+        let white: Vec<u8> = [px(255), px(128)].concat();
+        let m = mono_mask(&black, &white);
+        assert_eq!(m[0], 0);
+        assert_eq!(m[1], 255);
+    }
+
+    #[test]
+    fn detail_maps_brightness() {
+        // Opaque white and opaque black pixels: detail, black stronger than white.
+        let black: Vec<u8> = [px(255), px(0)].concat();
+        let white: Vec<u8> = [px(255), px(0)].concat();
+        let m = mono_mask(&black, &white);
+        assert!(m[1] > m[0]);
+        assert!(m[0] > 0);
+    }
+
+    #[test]
+    fn flat_icon_keeps_outline() {
+        let black: Vec<u8> = [px(200), px(200), px(0)].concat();
+        let white: Vec<u8> = [px(200), px(200), px(255)].concat();
+        let m = mono_mask(&black, &white);
+        assert_eq!(m, vec![255, 255, 0]);
+    }
+}

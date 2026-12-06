@@ -10,15 +10,15 @@ use windows::Foundation::{IPropertyValue, PropertyValue};
 use windows::Graphics::Effects::{
     IGraphicsEffect, IGraphicsEffectSource, IGraphicsEffectSource_Impl, IGraphicsEffect_Impl,
 };
-use windows::UI::Composition::{
-    CompositionEffectBrush, CompositionEffectSourceParameter, Compositor,
-};
 use windows::Win32::Foundation::{E_BOUNDS, E_INVALIDARG};
 use windows::Win32::Graphics::Direct2D::{
     CLSID_D2D1Composite, CLSID_D2D1Flood, CLSID_D2D1GaussianBlur, CLSID_D2D1Saturation,
 };
 use windows::Win32::System::WinRT::Graphics::Direct2D::{
     IGraphicsEffectD2D1Interop, IGraphicsEffectD2D1Interop_Impl, GRAPHICS_EFFECT_PROPERTY_MAPPING,
+};
+use windows::UI::Composition::{
+    CompositionEffectBrush, CompositionEffectSourceParameter, Compositor,
 };
 
 /// One Direct2D effect node usable as a Composition effect description.
@@ -71,13 +71,15 @@ impl IGraphicsEffectD2D1Interop_Impl for Effect_Impl {
         Ok(self.inner.props.len() as u32)
     }
     fn GetProperty(&self, index: u32) -> Result<IPropertyValue> {
-        self.inner.props
+        self.inner
+            .props
             .get(index as usize)
             .cloned()
             .ok_or_else(|| E_BOUNDS.into())
     }
     fn GetSource(&self, index: u32) -> Result<IGraphicsEffectSource> {
-        self.inner.sources
+        self.inner
+            .sources
             .get(index as usize)
             .cloned()
             .ok_or_else(|| E_BOUNDS.into())
@@ -87,7 +89,11 @@ impl IGraphicsEffectD2D1Interop_Impl for Effect_Impl {
     }
 }
 
-fn effect(clsid: GUID, props: Vec<IPropertyValue>, sources: Vec<IGraphicsEffectSource>) -> IGraphicsEffect {
+fn effect(
+    clsid: GUID,
+    props: Vec<IPropertyValue>,
+    sources: Vec<IGraphicsEffectSource>,
+) -> IGraphicsEffect {
     Effect {
         clsid,
         inner: Inner { props, sources },
@@ -132,7 +138,11 @@ impl GlassParams {
         } else {
             base + (0.92 - base) * ((opacity - 0.5) * 2.0)
         };
-        let rgb = if dark { [0.11, 0.11, 0.12] } else { [0.97, 0.97, 0.98] };
+        let rgb = if dark {
+            [0.11, 0.11, 0.12]
+        } else {
+            [0.97, 0.97, 0.98]
+        };
         GlassParams {
             blur: t::GLASS_BLUR_STD_DEV.value,
             saturation: t::GLASS_SATURATION.value,

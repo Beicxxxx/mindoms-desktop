@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 use mindoms_core::text::{font_overrides, OverrideFamily};
 use windows::core::{Interface, Result, HSTRING, PCWSTR};
 use windows::Win32::Graphics::DirectWrite::{
-    IDWriteFactory, IDWriteFactory3, IDWriteFactory7, IDWriteFontCollection1, IDWriteFontFallback, IDWriteTextLayout,
-    IDWriteTextLayout2, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
-    DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_REGULAR,
-    DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_METRICS,
-    DWRITE_TEXT_RANGE, DWRITE_UNICODE_RANGE, DWRITE_WORD_WRAPPING_NO_WRAP,
+    IDWriteFactory, IDWriteFactory3, IDWriteFactory7, IDWriteFontCollection1, IDWriteFontFallback,
+    IDWriteTextLayout, IDWriteTextLayout2, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+    DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_MEDIUM,
+    DWRITE_FONT_WEIGHT_REGULAR, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+    DWRITE_TEXT_METRICS, DWRITE_TEXT_RANGE, DWRITE_UNICODE_RANGE, DWRITE_WORD_WRAPPING_NO_WRAP,
 };
 
 /// The Latin family (bundled, OFL).
@@ -81,7 +81,12 @@ fn has_family(collection: &IDWriteFontCollection1, name: &str) -> bool {
     let mut exists = windows::core::BOOL(0);
     let n = HSTRING::from(name);
     // SAFETY: out pointers valid.
-    unsafe { collection.FindFamilyName(&n, &mut index, &mut exists).is_ok() && exists.as_bool() }
+    unsafe {
+        collection
+            .FindFamilyName(&n, &mut index, &mut exists)
+            .is_ok()
+            && exists.as_bool()
+    }
 }
 
 fn range(first: u32, last: u32) -> DWRITE_UNICODE_RANGE {
@@ -152,7 +157,11 @@ impl Fonts {
             ];
             let latin_ptrs: Vec<*const u16> = latin_names.iter().map(|s| s.as_ptr()).collect();
             fb.AddMapping(
-                &[range(0x0000, 0x024F), range(0x0370, 0x04FF), range(0x2000, 0x206F)],
+                &[
+                    range(0x0000, 0x024F),
+                    range(0x0370, 0x04FF),
+                    range(0x2000, 0x206F),
+                ],
                 &latin_ptrs,
                 &collection,
                 PCWSTR::null(),
@@ -179,7 +188,13 @@ impl Fonts {
     }
 
     /// Lay out one line of text. `max_width` may be `f32::MAX`.
-    pub fn layout(&self, text: &str, style: TextStyle, max_width: f32, height: f32) -> Result<IDWriteTextLayout> {
+    pub fn layout(
+        &self,
+        text: &str,
+        style: TextStyle,
+        max_width: f32,
+        height: f32,
+    ) -> Result<IDWriteTextLayout> {
         let wide: Vec<u16> = text.encode_utf16().collect();
         let family = HSTRING::from(self.latin.as_str());
         let locale = HSTRING::from(self.locale.as_str());
